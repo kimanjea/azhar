@@ -1,0 +1,16 @@
+{
+ "items": [
+  {
+   "name": "flame_steak_10s",
+   "title": "Flame steak",
+   "scene": "4dgs/flame_steak_10s/scene.json",
+   "poster": "4dgs/flame_steak_10s/poster.jpg",
+   "alt": "A cook searing steak with a blowtorch, captured as a moving Gaussian splat",
+   "status": "10 seconds · 38 MB download",
+   "about": "This 10-second clip was trained with my own pipeline, SplatPipe, from four fixed cameras.",
+   "ar": "4dgs/ar.html?s=flame_steak_10s",
+   "ar_qr": "4dgs/flame_steak_10s/ar-qr.svg",
+   "credit": "Footage: <a href=\"https://github.com/facebookresearch/Neural_3D_Video\">Neural 3D Video dataset</a> (Li et al., CVPR 2022, Meta), <a href=\"https://creativecommons.org/licenses/by-nc/4.0/\">CC BY-NC 4.0</a>. Trained by me into a 4D Gaussian splat with SplatPipe."
+  }
+ ]
+}

@@ -50,5 +50,15 @@
     <button type="button" data-view="cam4" aria-pressed="false">View 4</button>
   </div>
 </main>
+<script>
+  // one AR page for every 4DGS clip: ?s=<name> picks 4dgs/<name>/ (runs before the player module starts)
+  (function () {
+    var s = new URLSearchParams(location.search).get('s') || 'flame_steak_10s';
+    if (!/^[a-z0-9_-]+$/i.test(s)) s = 'flame_steak_10s';
+    var m = document.querySelector('main.s4d');
+    m.dataset.scene = s + '/scene.json';
+    m.querySelector('.s4d-poster').src = s + '/poster.jpg';
+  })();
+</script>
 </body>
 </html>

@@ -190,7 +190,9 @@ class Player {
     new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; }).observe(root);
     this.$('.s4d-play').addEventListener('click', () => { if (this.live) { this.playing = !this.playing; this.render(); } });
     this.$('.s4d-scrub').addEventListener('input', (e) => { if (this.live) { this.playing = false; this.seek(Number(e.target.value)); this.render(); } });
-    for (const b of root.querySelectorAll('[data-view]')) b.addEventListener('click', () => this.live && this.goTo(b.dataset.view));
+    // view buttons are rebuilt for each item (a clip may have more or fewer cameras), so listen on the player
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && this.live) this.goTo(b.dataset.view); });
+    Player.all.push(this);
     root.addEventListener('keydown', (e) => {
       if (!this.live || !e.target.classList.contains('s4d-canvas')) return;
       if (e.key === ' ') { this.playing = !this.playing; this.render(); e.preventDefault(); }
@@ -203,8 +205,14 @@ class Player {
     if (this.ar || root.querySelector('.s4d-pass, .s4d-hands, .s4d-teach')) this.initAR();
     // data-autoload: start loading as soon as the page has loaded (skipped when the visitor asked to save data)
     if ('autoload' in root.dataset && !navigator.connection?.saveData) {
-      const go = () => setTimeout(() => this.start(), 300);
-      document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true });
+      if (root.dataset.autoload === 'visible') {
+        // start when the player is on screen; every item swiped to afterwards loads by itself too
+        const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); this.start(); } }, { threshold: 0.3 });
+        io.observe(root);
+      } else {
+        const go = () => setTimeout(() => this.start(), 300);
+        document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true });
+      }
     }
   }
 
@@ -791,6 +799,43 @@ class Player {
     if (wasStarted) this.start();
   }
 
+  // a load that was overtaken (the visitor swiped on) may still have opened a viewer: close it
+  dropStale(gen) {
+    if (this.app && this.appGen === gen && !this.live) {
+      this.resize?.disconnect();
+      this.app.destroy(); this.app = null;
+      const old = this.$('.s4d-canvas'), fresh = old.cloneNode(false);
+      old.replaceWith(fresh);
+    }
+  }
+
+  // one View button per filmed view in this item's scene.json (cam1, cam2, ...), before the Tilt button
+  syncViews(scene) {
+    const box = this.$('.s4d-controls'); if (!box) return;
+    const names = Object.keys(scene.views || {}).filter((k) => !/^\d+$/.test(k))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const have = [...box.querySelectorAll('[data-view]')].map((b) => b.dataset.view);
+    if (names.join() === have.join()) return;
+    box.querySelectorAll('[data-view]').forEach((b) => b.remove());
+    const tilt = box.querySelector('.s4d-tilt');
+    names.forEach((n, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.view = n; b.setAttribute('aria-pressed', String(i === 0)); b.textContent = `View ${i + 1}`;
+      box.insertBefore(b, tilt);
+    });
+  }
+
+  // the gallery: show another item in this player (the old one is released first)
+  switchScene(sceneUrl, poster, alt, status) {
+    this.teardown();
+    this.sceneUrl = new URL(sceneUrl, location.href);
+    this.scene = null; this.arF = null;
+    const img = this.$('.s4d-poster');
+    if (img && poster) { img.src = poster; img.alt = alt || ''; }
+    if (status) this.$('.s4d-status').textContent = status;
+    return this.start();
+  }
+
   teardown() {
     this.gen++; this.live = false; this.playing = false;
     if (this.app) {
@@ -809,6 +854,8 @@ class Player {
 
   async start() {
     if (this.live || this.root.classList.contains('is-loading')) return;
+    // phones give each tab little memory: only one splat open at a time
+    if (SMALL) for (const p of Player.all) if (p !== this && (p.live || p.root.classList.contains('is-loading'))) p.teardown();
     const btn = this.$('.s4d-start'), gen = ++this.gen;
     btn.disabled = true;
     this.root.classList.add('is-loading');
@@ -816,11 +863,13 @@ class Player {
       const scene = await (await fetch(this.sceneUrl)).json();
       if (gen !== this.gen) return;
       this.scene = scene;
+      this.syncViews(scene);
       const [pc, { CameraControls }] = await Promise.all([import(PC), import(CONTROLS)]);
       this.pc = pc;
       // open the 3D view before downloading: a phone may refuse a new graphics context once memory is full
       await this.initViewer(CameraControls);
-      if (gen !== this.gen) return;
+      this.appGen = gen;
+      if (gen !== this.gen) return this.dropStale(gen);
       const urls = (scene.parts || [scene.file]).map((p) => new URL(p, this.sceneUrl));
       const progress = (p) => { if (gen !== this.gen) return; this.$('.s4d-bar > div').style.width = `${Math.round(p * 100)}%`; this.$('.s4d-status').textContent = `Loading ${Math.round(p * 100)}%`; };
       const dec = scene.format === 'sog'
@@ -828,7 +877,7 @@ class Player {
         : scene.format === 'f4d3'
           ? await fetchF4D3(this.pc, this.app, urls, scene.bytes, new URL(scene.base, this.sceneUrl).href, progress)
           : await fetchF4D(urls, scene.bytes, progress);
-      if (gen !== this.gen) return;
+      if (gen !== this.gen) return this.dropStale(gen);
       this.$('.s4d-status').textContent = 'Preparing…';
       this.dec = dec;
       this.root.classList.remove('is-loading');
@@ -1015,4 +1064,64 @@ class Player {
   }
 }
 
+Player.all = [];
 for (const el of document.querySelectorAll('[data-splat4d]')) new Player(el);
+
+// Galleries: a section with data-gallery="<list>.json" can hold several splats. Swipe the strip of posters under the
+// player (or use the < > buttons on the player) and the item you land on loads by itself. Inside the section,
+// data-g="key" takes that item's text, data-g-html its HTML, data-g-href / data-g-src its links and images.
+// (Dragging on the splat turns it, so the strip does the switching.)
+for (const sec of document.querySelectorAll('[data-gallery]')) initGallery(sec);
+
+async function initGallery(sec) {
+  const player = sec.querySelector('[data-splat4d]')?.s4dPlayer; if (!player) return;
+  let items;
+  try { items = (await (await fetch(sec.dataset.gallery)).json()).items || []; } catch { return; }
+  if (!items.length) return;
+  const strip = sec.querySelector('.s4d-strip'), prev = sec.querySelector('.s4d-prev'), next = sec.querySelector('.s4d-next');
+  let cur = Math.max(0, items.findIndex((it) => new URL(it.scene, location.href).href === player.sceneUrl.href));
+  const bind = (it) => {
+    for (const el of sec.querySelectorAll('[data-g]')) el.textContent = it[el.dataset.g] ?? '';
+    for (const el of sec.querySelectorAll('[data-g-html]')) el.innerHTML = it[el.dataset.gHtml] ?? '';
+    for (const el of sec.querySelectorAll('[data-g-href]')) el.setAttribute('href', it[el.dataset.gHref] ?? '#');
+    for (const el of sec.querySelectorAll('[data-g-src]')) el.setAttribute('src', it[el.dataset.gSrc] ?? '');
+  };
+  const select = (i, fromStrip = false) => {
+    i = (i + items.length) % items.length;
+    if (i === cur) return;
+    cur = i;
+    const it = items[i];
+    bind(it);
+    strip?.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-selected', String(k === i)));
+    if (!fromStrip) strip?.children[i]?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+    player.switchScene(it.scene, it.poster, it.alt, it.status);
+  };
+  bind(items[cur]);
+  const many = items.length > 1;
+  if (prev) { prev.hidden = !many; prev.addEventListener('click', () => select(cur - 1)); }
+  if (next) { next.hidden = !many; next.addEventListener('click', () => select(cur + 1)); }
+  if (!strip) return;
+  strip.hidden = !many;
+  strip.replaceChildren(...items.map((it, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === cur));
+    const img = document.createElement('img');
+    img.src = it.poster; img.alt = ''; img.width = 160; img.height = 100; img.loading = 'lazy';
+    const label = document.createElement('span'); label.textContent = it.title;
+    b.append(img, label);
+    b.addEventListener('click', () => select(i));
+    return b;
+  }));
+  strip.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); select(cur + (e.key === 'ArrowRight' ? 1 : -1)); strip.children[cur]?.focus(); }
+  });
+  // swipe: when the strip comes to rest, the poster nearest its middle is the one shown
+  let t;
+  const settle = () => {
+    const mid = strip.getBoundingClientRect().left + strip.clientWidth / 2;
+    let best = cur, d = Infinity;
+    [...strip.children].forEach((b, i) => { const r = b.getBoundingClientRect(), x = Math.abs(r.left + r.width / 2 - mid); if (x < d) { d = x; best = i; } });
+    select(best, true);
+  };
+  strip.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(settle, 160); }, { passive: true });
+}

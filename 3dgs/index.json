@@ -1,0 +1,18 @@
+{
+ "items": [
+  {
+   "name": "truck",
+   "title": "Truck",
+   "scene": "3dgs/truck/scene.json",
+   "poster": "3dgs/truck/poster.jpg",
+   "alt": "A truck in a lot, captured as a Gaussian splat",
+   "status": "10 MB download",
+   "usdz": "3dgs/truck/truck.usdz",
+   "usdz_qr": "3dgs/truck/usdz-qr.svg",
+   "usdz_size": "47 MB",
+   "ar": "3dgs/ar.html?s=truck",
+   "ar_qr": "3dgs/truck/ar-qr.svg",
+   "credit": "Footage: <a href=\"https://www.tanksandtemples.org/\">Tanks and Temples benchmark</a> (Knapitsch et al., SIGGRAPH 2017). Trained by me into a 3D Gaussian splat with SplatPipe."
+  }
+ ]
+}
