@@ -108,6 +108,29 @@ async function buildFrame3(pc, dec, k) {
     properties: props.map((name, c) => ({ type: 'float', name, storage: storage[c], byteSize: 4 })) }]);
 }
 
+// A still 3DGS (the 3DGS category): one .sog file, shown as a single moment with no timeline. Everything else
+// (views, tilt, passthrough, hand tracking, Instructor mode, the AR page) works exactly as for a 4D clip.
+async function fetchSOG(pc, app, url, total, onProgress) {
+  await download([url], total, onProgress);                 // for the progress bar; the load below reuses the cached file
+  const asset = new pc.Asset('still', 'gsplat', { url }, { decompress: true });
+  app.assets.add(asset);
+  await new Promise((ok, no) => { asset.once('load', ok); asset.once('error', (e) => no(new Error(String(e)))); app.assets.load(asset); });
+  const gd = asset.resource.gsplatData;
+  const names = gd.elements[0].properties.map((p) => p.name);
+  // phones skip the view-dependent colour detail (SH), as for the 4D formats
+  const props = names.filter((p) => !(SMALL && p.startsWith('f_rest')) && gd.getProp(p));
+  const base = props.map((p) => gd.getProp(p));
+  app.assets.remove(asset);
+  return { still: true, h: { frames: 1, fps: 1, splats: gd.numSplats }, base, props };
+}
+
+function buildStill(pc, dec) {
+  // a fresh copy each time: passthrough trims the scene's surroundings in place
+  const { h, base, props } = dec;
+  return new pc.GSplatData([{ name: 'vertex', count: h.splats,
+    properties: props.map((name, c) => ({ type: 'float', name, storage: base[c].slice(), byteSize: 4 })) }]);
+}
+
 async function fetchF4D(urls, total, onProgress) {
   let file = await download(urls, total, onProgress);
 
@@ -800,9 +823,11 @@ class Player {
       if (gen !== this.gen) return;
       const urls = (scene.parts || [scene.file]).map((p) => new URL(p, this.sceneUrl));
       const progress = (p) => { if (gen !== this.gen) return; this.$('.s4d-bar > div').style.width = `${Math.round(p * 100)}%`; this.$('.s4d-status').textContent = `Loading ${Math.round(p * 100)}%`; };
-      const dec = scene.format === 'f4d3'
-        ? await fetchF4D3(this.pc, this.app, urls, scene.bytes, new URL(scene.base, this.sceneUrl).href, progress)
-        : await fetchF4D(urls, scene.bytes, progress);
+      const dec = scene.format === 'sog'
+        ? await fetchSOG(this.pc, this.app, urls[0].href, scene.bytes, progress)
+        : scene.format === 'f4d3'
+          ? await fetchF4D3(this.pc, this.app, urls, scene.bytes, new URL(scene.base, this.sceneUrl).href, progress)
+          : await fetchF4D(urls, scene.bytes, progress);
       if (gen !== this.gen) return;
       this.$('.s4d-status').textContent = 'Preparing…';
       this.dec = dec;
@@ -815,7 +840,8 @@ class Player {
       await this.seek(0);
       this.goTo('cam1', true);
       this.live = true;
-      this.playing = !reduceMotion;
+      this.root.classList.toggle('is-still', !!dec.still);
+      this.playing = !reduceMotion && !dec.still;
       this.render();
     } catch (e) {
       if (gen !== this.gen) return;
@@ -937,7 +963,7 @@ class Player {
     const p = this.chain.then(() => new Promise((r) => setTimeout(r, 0))).then(async () => {
       this.loading.delete(k);
       if (this.cache.has(k)) return this.cache.get(k);
-      const pc = this.pc, data = dec.v3 ? await buildFrame3(pc, dec, k) : await buildFrame(pc, dec, k);
+      const pc = this.pc, data = dec.still ? buildStill(pc, dec) : dec.v3 ? await buildFrame3(pc, dec, k) : await buildFrame(pc, dec, k);
       if (dec !== this.dec || !this.app) throw new Error('stale');
       if (this.pass) this.arCrop(data);              // passthrough: the 4DGS's walls give way to your room
       const res = new pc.GSplatResource(this.app.graphicsDevice, data);
