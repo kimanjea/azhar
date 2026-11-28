@@ -179,3 +179,10 @@ body.ar-page { margin: 0; background: #000; overscroll-behavior: none; }
 .s4d-strip img { width: 120px; height: 75px; object-fit: cover; border-radius: 10px; display: block; }
 .s4d-strip button[aria-selected="true"] img { box-shadow: 0 0 0 2px var(--accent); }
 .s4d-strip button:focus-visible img { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 3DGS AR page: the USDZ download (iPhone Quick Look can't draw splats, so phones view the splat here) */
+.s3d-get { position: absolute; top: calc(var(--space-3) + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 4; min-height: 36px; padding: 0 16px; font-size: .875rem; background: rgb(0 0 0 / .5); color: #fff;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.s3d-get:hover { color: #fff; background: rgb(0 0 0 / .65); }
+.s3d-get.is-asked { background: var(--accent); color: var(--on-accent); }

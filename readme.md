@@ -26,5 +26,5 @@ The navigation and contact footer are repeated in every page. When you add a pag
 1. Export it from a finished SplatPipe 3D job (uses your hand crop, `edits/edited.ply`, when there is one):
    `python web3d.py <job folder> <name> <this repo> --title "..."` (SplatPipe folder; needs `usd-core>=26.3`, `segno`, `numpy`, `pillow`).
    This writes `3dgs/<name>/` with the web splat, the USDZ (OpenUSD Gaussian splat), both QR codes and `card.html`.
-2. In `work.html`, copy the Truck block inside `<article id="3dgs">` (or add another article after it), paste `card.html` as the player and point the download and AR links at `3dgs/<name>/<name>.usdz` and `3dgs/ar.html?s=<name>`.
+2. That's it for the page: the exporter adds the splat to `3dgs/index.json`, and the 3DGS section on `work.html` swipes through that list (the ‹ › buttons and the strip of posters appear once there are two or more). Add `--credit "<html>"` for the footage credit. The 4DGS section works the same way from `4dgs/index.json`.
 3. Keep every file under 100 MB (GitHub's limit): the exporter lowers the USDZ's colour detail (`--sh 1`) to fit.

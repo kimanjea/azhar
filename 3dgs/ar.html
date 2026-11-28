@@ -22,6 +22,7 @@
     <div class="s4d-bar" aria-hidden="true"><div></div></div>
     <p class="s4d-status" role="status">Loading…</p>
   </div>
+  <a class="btn btn-secondary s3d-get" href="truck/truck.usdz" download>Download USDZ</a>
   <a class="s4d-close" href="../work.html#3dgs" aria-label="Back to the portfolio"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></a>
   <div class="s4d-campanel">
     <p class="s4d-camtitle">See it in your space</p>
@@ -58,6 +59,9 @@
     var m = document.querySelector('main.s4d');
     m.dataset.scene = s + '/scene.json';
     m.querySelector('.s4d-poster').src = s + '/poster.jpg';
+    var get = m.querySelector('.s3d-get');
+    get.href = s + '/' + s + '.usdz';
+    if (new URLSearchParams(location.search).get('dl') === '1') get.classList.add('is-asked');   // came from the download QR
     fetch(s + '/scene.json').then(function (r) { return r.json(); }).then(function (j) {
       document.title = j.title + ' in AR · Azhar Amir Kimanje';
       m.querySelector('.s4d-poster').alt = j.title;
