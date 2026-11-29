@@ -65,8 +65,56 @@ async function fetchF4D3(pc, app, urls, total, sogUrl, onProgress) {
   return { v3: true, h, base, props, mv, blocks, state: null };
 }
 
+// The moving splats' values at moment k ({group: [column arrays]}), decoded once and kept while they're near the
+// playhead: whole moments and the smooth in-between steps are both built from them.
+async function valsOf(dec, k) {
+  if (!dec.vals) dec.vals = new Map();
+  if (!dec.vals.has(k)) dec.vals.set(k, await advance3(dec, k));
+  return dec.vals.get(k);
+}
+
 async function buildFrame3(pc, dec, k) {
-  const { h, base, props, mv } = dec, M = mv.length, n = h.splats, key = h.key_every || h.frames;
+  return data3(pc, dec, await valsOf(dec, k));
+}
+
+// Smooth playback: a step part-way (f, 0..1) from moment k to k+1. The splats keep their identity from one moment to
+// the next, so each moving splat glides between its two places: position, size, colour and opacity in a straight line,
+// rotation along the shorter way round. Nothing is retrained and nothing extra is downloaded.
+async function blendFrame3(pc, dec, k, f) {
+  const a = await valsOf(dec, k), b = await valsOf(dec, k + 1);
+  const out = {}, g1 = 1 - f;
+  for (const [g, cols] of Object.entries(dec.h.groups)) {
+    out[g] = cols.map((c, ci) => { const x = a[g][ci], y = b[g][ci], o = new Float32Array(x.length); for (let i = 0; i < o.length; i++) o[i] = x[i] * g1 + y[i] * f; return o; });
+    const r = cols.map((c, ci) => [c, ci]).filter(([c]) => /^rot_[0-3]$/.test(c)).map(([, ci]) => ci);
+    if (r.length === 4) {
+      const [qa, qb, q] = [a[g], b[g], out[g]].map((v) => r.map((ci) => v[ci]));
+      for (let i = 0; i < q[0].length; i++) {
+        const d = qa[0][i] * qb[0][i] + qa[1][i] * qb[1][i] + qa[2][i] * qb[2][i] + qa[3][i] * qb[3][i];
+        if (d < 0) for (let c = 0; c < 4; c++) q[c][i] = qa[c][i] * g1 - qb[c][i] * f;     // same rotation, other sign
+        const len = Math.hypot(q[0][i], q[1][i], q[2][i], q[3][i]) || 1;
+        for (let c = 0; c < 4; c++) q[c][i] /= len;
+      }
+    }
+  }
+  return data3(pc, dec, out);
+}
+
+function data3(pc, dec, vals) {
+  const { h, base, props, mv } = dec, M = mv.length, n = h.splats;
+  const ix = Object.fromEntries(props.map((p, i) => [p, i]));
+  const storage = base.slice();
+  for (const [g, cols] of Object.entries(h.groups)) cols.forEach((c, ci) => {
+    const i = ix[c]; if (i === undefined) return;
+    const a = base[i].slice(), v = vals[g][ci];
+    for (let m = 0; m < M; m++) a[mv[m]] = v[m];
+    storage[i] = a;
+  });
+  return new pc.GSplatData([{ name: 'vertex', count: n,
+    properties: props.map((name, c) => ({ type: 'float', name, storage: storage[c], byteSize: 4 })) }]);
+}
+
+async function advance3(dec, k) {
+  const { h, base, props, mv } = dec, M = mv.length, key = h.key_every || h.frames;
   const ix = Object.fromEntries(props.map((p, i) => [p, i]));
   const groups = Object.entries(h.groups);
   let st = dec.state;
@@ -97,15 +145,9 @@ async function buildFrame3(pc, dec, k) {
     st.k = j;
   }
   dec.state = st;
-  const storage = base.slice();
-  for (const [g, cols] of groups) cols.forEach((c, ci) => {
-    const i = ix[c]; if (i === undefined) return;
-    const a = base[i].slice(), v = st.vals[g][ci];
-    for (let m = 0; m < M; m++) a[mv[m]] = v[m];
-    storage[i] = a;
-  });
-  return new pc.GSplatData([{ name: 'vertex', count: n,
-    properties: props.map((name, c) => ({ type: 'float', name, storage: storage[c], byteSize: 4 })) }]);
+  const copy = {};
+  for (const [g] of groups) copy[g] = st.vals[g].map((a) => a.slice());
+  return copy;
 }
 
 // A still 3DGS (the 3DGS category): one .sog file, shown as a single moment with no timeline. Everything else
@@ -190,6 +232,9 @@ class Player {
     new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; }).observe(root);
     this.$('.s4d-play').addEventListener('click', () => { if (this.live) { this.playing = !this.playing; this.render(); } });
     this.$('.s4d-scrub').addEventListener('input', (e) => { if (this.live) { this.playing = false; this.seek(Number(e.target.value)); this.render(); } });
+    // playback speed: 1x, half, quarter (slow motion, smooth), double
+    this.speed = 1;
+    this.$('.s4d-speed')?.addEventListener('click', () => { const s = [1, 0.5, 0.25, 2]; this.setSpeed(s[(s.indexOf(this.speed) + 1) % s.length]); });
     // view buttons are rebuilt for each item (a clip may have more or fewer cameras), so listen on the player
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && this.live) this.goTo(b.dataset.view); });
     Player.all.push(this);
@@ -420,7 +465,7 @@ class Player {
   reloadFrames() {
     if (!this.cache || !this.live) return;
     for (const f of this.cache.values()) { f.e.destroy(); f.res.destroy?.(); }
-    this.cache.clear(); this.dec.state = null;
+    this.cache.clear(); this.dec.state = null; this.dec.vals = null; this.cur = null;
     this.seek(this.i);
   }
 
@@ -943,7 +988,7 @@ class Player {
     this.content = new pc.Entity('content');
     app.root.addChild(this.content);
     this.cache = new Map(); this.loading = new Map(); this.chain = Promise.resolve();
-    this.i = 0; this.acc = 0;
+    this.i = 0; this.j = 0; this.cur = 0; this.sub = 1; this.acc = 0; this.dtAvg = 0;
     app.on('update', (dt) => { if (this.lookMode) this.arUpdate(); else this.applyTilt(dt); this.tick(dt); });
     app.start();
   }
@@ -1005,6 +1050,9 @@ class Player {
     c.zoomRange = new pc.Vec2(Math.min(...ds) * (o.mode === 'arc' ? 0.6 : 0.85), Math.max(...ds) * (o.mode === 'arc' ? 1.2 : 1.1));
   }
 
+  // Timeline: moment i, plus in-between step j of `sub` (smooth playback). A step's cache key is i + j/sub.
+  keyOf(i, j) { return j && i + 1 < this.frames ? i + j / this.sub : i; }
+
   load(k) {
     if (this.cache.has(k)) return Promise.resolve(this.cache.get(k));
     if (this.loading.has(k)) return this.loading.get(k);
@@ -1012,7 +1060,8 @@ class Player {
     const p = this.chain.then(() => new Promise((r) => setTimeout(r, 0))).then(async () => {
       this.loading.delete(k);
       if (this.cache.has(k)) return this.cache.get(k);
-      const pc = this.pc, data = dec.still ? buildStill(pc, dec) : dec.v3 ? await buildFrame3(pc, dec, k) : await buildFrame(pc, dec, k);
+      const m = Math.floor(k), f = k - m, pc = this.pc;
+      const data = dec.still ? buildStill(pc, dec) : dec.v3 ? (f ? await blendFrame3(pc, dec, m, f) : await buildFrame3(pc, dec, m)) : await buildFrame(pc, dec, m);
       if (dec !== this.dec || !this.app) throw new Error('stale');
       if (this.pass) this.arCrop(data);              // passthrough: the 4DGS's walls give way to your room
       const res = new pc.GSplatResource(this.app.graphicsDevice, data);
@@ -1029,30 +1078,53 @@ class Player {
     return p;
   }
 
-  show(k) {
+  show(k, i = Math.floor(k), j = 0) {
     const f = this.cache.get(k); if (!f) return false;
-    const prev = this.cache.get(this.i); if (prev && prev !== f) prev.e.enabled = false;
-    f.e.enabled = true; this.i = k; this.render(); return true;
+    const prev = this.cache.get(this.cur ?? this.i); if (prev && prev !== f) prev.e.enabled = false;
+    f.e.enabled = true; this.cur = k; this.i = i; this.j = j; this.render(); return true;
   }
 
   prefetch() {
-    const n = this.frames, keep = new Set();
-    for (let d = -BEHIND; d <= AHEAD; d++) keep.add((this.i + d + n) % n);
-    for (const [k, f] of this.cache) if (!keep.has(k)) { f.e.destroy(); f.res.destroy?.(); this.cache.delete(k); }
-    for (let d = 1; d <= AHEAD; d++) this.load((this.i + d) % n).catch(() => {});
+    const n = this.frames, keep = new Set(), order = [], dec = this.dec;
+    for (let d = -BEHIND; d <= AHEAD; d++) {
+      const m = (this.i + d + n) % n;
+      for (let j = 0; j < this.sub; j++) { const key = this.keyOf(m, j); if (!keep.has(key)) { keep.add(key); if (d >= 0) order.push(key); } }
+    }
+    for (const [k, f] of this.cache) if (!keep.has(k) && k !== this.cur) { f.e.destroy(); f.res.destroy?.(); this.cache.delete(k); }
+    if (dec?.vals) for (const m of dec.vals.keys()) { const d = (m - this.i + n) % n; if (d > AHEAD + 1 && d < n - BEHIND) dec.vals.delete(m); }
+    for (const key of order) if (key !== this.cur) this.load(key).catch(() => {});
   }
 
   async seek(k) {
     k = ((k % this.frames) + this.frames) % this.frames;
-    await this.load(k); this.show(k); this.prefetch();
+    await this.load(k); this.show(k, k, 0); this.prefetch();
+  }
+
+  // How many in-between steps to show per moment: enough to fill the screen's refresh rate at this speed
+  // (a 30 fps clip on a 120 Hz screen: 4; at quarter speed: 8 at most). Old formats and still splats: none.
+  pickSub() {
+    if (!this.dec?.v3 || this.frames < 2) return 1;
+    const hz = 1 / Math.max(1 / 240, this.dtAvg || 1 / 60);
+    const cap = this.speed < 1 ? 8 : SMALL ? 2 : 4;
+    return Math.max(1, Math.min(cap, Math.round(hz / (this.fps * this.speed))));
+  }
+
+  setSpeed(s) {
+    this.speed = s;
+    const b = this.$('.s4d-speed'); if (b) { b.textContent = `${s === 0.5 ? '½' : s === 0.25 ? '¼' : s}×`; b.setAttribute('aria-label', `Playback speed ${s}×`); }
   }
 
   tick(dt) {
+    this.dtAvg = this.dtAvg ? this.dtAvg * 0.95 + dt * 0.05 : dt;
     if (!this.live || !this.playing || !this.visible) return;
+    const step = 1 / (this.fps * this.speed * this.sub);
     this.acc += dt;
-    if (this.acc < 1 / this.fps) return;
-    const next = (this.i + 1) % this.frames;
-    if (this.show(next)) { this.acc = 0; this.prefetch(); } else this.load(next).catch(() => {});
+    if (this.acc < step) return;
+    let i = this.i, j = (this.j || 0) + 1;
+    if (j >= this.sub) { i = (i + 1) % this.frames; j = 0; }
+    if (j === 0) { const s = this.pickSub(); if (s !== this.sub) { this.sub = s; this.prefetch(); } }
+    const key = this.keyOf(i, j);
+    if (this.show(key, i, j)) { this.acc = Math.min(this.acc - step, step); this.prefetch(); } else this.load(key).catch(() => {});
   }
 
   render() {
