@@ -150,6 +150,53 @@ async function advance3(dec, k) {
   return copy;
 }
 
+// F4ST (spacetime 4DGS, made by SplatPipe's export_spacetime.py): every splat is stored once with a centre time, a
+// lifetime and a velocity, so any moment is worked out on the spot (continuous time: any speed, any frame rate).
+//   position at t = mean + velocity * (t - centre)      opacity at t = opacity * exp(-0.5 * ((t - centre) / lifetime)^2)
+// Splats outside their lifetime are left out of that moment altogether.
+async function fetchF4ST(urls, total, onProgress) {
+  const file = await download(urls, total, onProgress);
+  if (String.fromCharCode(...file.subarray(0, 4)) !== 'F4ST') throw new Error('Not a spacetime 4D file.');
+  const hl = new DataView(file.buffer, file.byteOffset).getUint32(4, true);
+  const h = JSON.parse(new TextDecoder().decode(file.subarray(8, 8 + hl)));
+  const raw = await gunzip(file.subarray(8 + hl));
+  const n = h.splats, col = {};
+  let off = 0;
+  for (const p of h.props) {
+    const f32 = h.f32.includes(p), bytes = n * (f32 ? 4 : 2);
+    const skip = SMALL && p.startsWith('f_rest');            // phones skip the colour detail, as for the other formats
+    if (!skip) {
+      if (f32) col[p] = new Float32Array(raw.buffer.slice(raw.byteOffset + off, raw.byteOffset + off + bytes));
+      else { const u = new Uint16Array(raw.buffer.slice(raw.byteOffset + off, raw.byteOffset + off + bytes)), a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = HALF[u[i]]; col[p] = a; }
+    }
+    off += bytes;
+  }
+  // each splat's alive window (opacity above 1/255): |t - centre| < 3.33 x lifetime; sorted by start for quick lookups
+  const lo = new Float32Array(n), hi = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const w = 3.33 * col.dur[i]; lo[i] = col.tau[i] - w; hi[i] = col.tau[i] + w; }
+  const order = Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => lo[a] - lo[b]);
+  const out = ['x', 'y', 'z', 'opacity', ...h.props.filter((p) => /^(scale_|rot_|f_dc_|f_rest_)/.test(p) && col[p])];
+  return { spacetime: true, h: { ...h, splats: n }, col, lo, hi, order, out };
+}
+
+function buildST(pc, dec, t) {
+  const { col, lo, hi, order, out } = dec;
+  const buf = dec.idxBuf || (dec.idxBuf = new Uint32Array(order.length));
+  let m = 0;
+  for (let j = 0; j < order.length; j++) { const i = order[j]; if (lo[i] > t) break; if (hi[i] >= t) buf[m++] = i; }
+  const idx = buf.subarray(0, m), arrs = Object.fromEntries(out.map((p) => [p, new Float32Array(m)]));
+  const { x, y, z, vx, vy, vz, tau, dur, opacity } = col;
+  for (let k = 0; k < m; k++) {
+    const i = idx[k], dt = t - tau[i], life = Math.exp(-0.5 * (dt / dur[i]) ** 2);
+    arrs.x[k] = x[i] + vx[i] * dt; arrs.y[k] = y[i] + vy[i] * dt; arrs.z[k] = z[i] + vz[i] * dt;
+    const o = Math.min(1 - 1e-6, Math.max(1e-6, life / (1 + Math.exp(-opacity[i]))));
+    arrs.opacity[k] = Math.log(o / (1 - o));
+  }
+  for (const p of out.slice(4)) { const s = col[p], d = arrs[p]; for (let k = 0; k < m; k++) d[k] = s[idx[k]]; }
+  return new pc.GSplatData([{ name: 'vertex', count: m,
+    properties: out.map((name) => ({ type: 'float', name, storage: arrs[name], byteSize: 4 })) }]);
+}
+
 // A still 3DGS (the 3DGS category): one .sog file, shown as a single moment with no timeline. Everything else
 // (views, tilt, passthrough, hand tracking, Instructor mode, the AR page) works exactly as for a 4D clip.
 async function fetchSOG(pc, app, url, total, onProgress) {
@@ -921,7 +968,9 @@ class Player {
         ? await fetchSOG(this.pc, this.app, urls[0].href, scene.bytes, progress)
         : scene.format === 'f4d3'
           ? await fetchF4D3(this.pc, this.app, urls, scene.bytes, new URL(scene.base, this.sceneUrl).href, progress)
-          : await fetchF4D(urls, scene.bytes, progress);
+          : scene.format === 'f4st'
+            ? await fetchF4ST(urls, scene.bytes, progress)
+            : await fetchF4D(urls, scene.bytes, progress);
       if (gen !== this.gen) return this.dropStale(gen);
       this.$('.s4d-status').textContent = 'Preparing…';
       this.dec = dec;
@@ -1060,11 +1109,13 @@ class Player {
     const p = this.chain.then(() => new Promise((r) => setTimeout(r, 0))).then(async () => {
       this.loading.delete(k);
       if (this.cache.has(k)) return this.cache.get(k);
-      const m = Math.floor(k), part = k - m, pc = this.pc;
-      const data = dec.still ? buildStill(pc, dec) : dec.v3 ? (part ? await blendFrame3(pc, dec, m, part) : await buildFrame3(pc, dec, m)) : await buildFrame(pc, dec, m);
+      const m = Math.floor(k), part = k - m, pc = this.pc, t0b = performance.now();
+      const data = dec.still ? buildStill(pc, dec) : dec.spacetime ? buildST(pc, dec, k) : dec.v3 ? (part ? await blendFrame3(pc, dec, m, part) : await buildFrame3(pc, dec, m)) : await buildFrame(pc, dec, m);
       if (dec !== this.dec || !this.app) throw new Error('stale');
       if (this.pass) this.arCrop(data);              // passthrough: the 4DGS's walls give way to your room
       const res = new pc.GSplatResource(this.app.graphicsDevice, data);
+      const ms = performance.now() - t0b;
+      this.buildMs = this.buildMs ? this.buildMs * 0.8 + ms * 0.2 : ms;
       const e = new pc.Entity(`frame_${k}`);
       e.addComponent('gsplat');
       e.gsplat.resource = res;
@@ -1103,10 +1154,12 @@ class Player {
   // How many in-between steps to show per moment: enough to fill the screen's refresh rate at this speed
   // (a 30 fps clip on a 120 Hz screen: 4; at quarter speed: 8 at most). Old formats and still splats: none.
   pickSub() {
-    if (!this.dec?.v3 || this.frames < 2) return 1;
+    if (!(this.dec?.v3 || this.dec?.spacetime) || this.frames < 2) return 1;
     const hz = 1 / Math.max(1 / 240, this.dtAvg || 1 / 60);
     const cap = this.speed < 1 ? 8 : SMALL ? 2 : 4;
-    return Math.max(1, Math.min(cap, Math.round(hz / (this.fps * this.speed))));
+    // only as many in-between steps as this device can build in time (keep building under ~60% of each second)
+    const afford = this.buildMs ? Math.floor(600 / (this.buildMs * this.fps * this.speed)) : cap;
+    return Math.max(1, Math.min(cap, afford, Math.round(hz / (this.fps * this.speed))));
   }
 
   setSpeed(s) {

@@ -12,9 +12,9 @@
 <script type="module" src="player.js"></script>
 </head>
 <body class="ar-page">
-<main class="s4d s4d-arview" data-splat4d data-autoload data-ar data-scene="flame_steak_3s/scene.json">
+<main class="s4d s4d-arview" data-splat4d data-autoload data-ar data-scene="flame_steak_10s/scene.json">
   <video class="s4d-cam" playsinline muted autoplay aria-hidden="true"></video>
-  <img class="s4d-poster" src="flame_steak_3s/poster.jpg" alt="A cook searing steak with a blowtorch" width="1440" height="900">
+  <img class="s4d-poster" src="flame_steak_10s/poster.jpg" alt="A cook searing steak with a blowtorch" width="1440" height="900">
   <canvas class="s4d-canvas" tabindex="0" aria-label="The 4D scene over your camera. Turn your phone to look around, drag to turn the scene, pinch to resize."></canvas>
   <canvas class="s4d-occ" aria-hidden="true"></canvas>
   <div class="s4d-cover">
@@ -54,8 +54,8 @@
 <script>
   // one AR page for every 4DGS clip: ?s=<name> picks 4dgs/<name>/ (runs before the player module starts)
   (function () {
-    var s = new URLSearchParams(location.search).get('s') || 'flame_steak_3s';
-    if (!/^[a-z0-9_-]+$/i.test(s)) s = 'flame_steak_3s';
+    var s = new URLSearchParams(location.search).get('s') || 'flame_steak_10s';
+    if (!/^[a-z0-9_-]+$/i.test(s)) s = 'flame_steak_10s';
     var m = document.querySelector('main.s4d');
     m.dataset.scene = s + '/scene.json';
     m.querySelector('.s4d-poster').src = s + '/poster.jpg';
