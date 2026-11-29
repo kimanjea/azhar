@@ -23,7 +23,7 @@
   background: rgb(22 22 24 / .62); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
 .s4d.is-live .s4d-controls { display: flex; }
 /* a still 3DGS: no timeline, only the view buttons */
-.s4d.is-still .s4d-play, .s4d.is-still .s4d-scrub, .s4d.is-still .s4d-time, .s4d-still .s4d-play, .s4d-still .s4d-scrub, .s4d-still .s4d-time { display: none; }
+.s4d.is-still .s4d-play, .s4d.is-still .s4d-scrub, .s4d.is-still .s4d-time, .s4d.is-still .s4d-speed, .s4d-still .s4d-speed, .s4d-still .s4d-play, .s4d-still .s4d-scrub, .s4d-still .s4d-time { display: none; }
 .s4d-controls button { min-height: 32px; min-width: 32px; padding: 0 12px; border: 0; border-radius: var(--r-full);
   background: rgb(255 255 255 / .12); color: inherit; font: 500 .8125rem/1 var(--sans); cursor: pointer;
   transition: background var(--dur-fast) var(--ease-out); }
