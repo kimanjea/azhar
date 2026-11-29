@@ -1060,8 +1060,8 @@ class Player {
     const p = this.chain.then(() => new Promise((r) => setTimeout(r, 0))).then(async () => {
       this.loading.delete(k);
       if (this.cache.has(k)) return this.cache.get(k);
-      const m = Math.floor(k), f = k - m, pc = this.pc;
-      const data = dec.still ? buildStill(pc, dec) : dec.v3 ? (f ? await blendFrame3(pc, dec, m, f) : await buildFrame3(pc, dec, m)) : await buildFrame(pc, dec, m);
+      const m = Math.floor(k), part = k - m, pc = this.pc;
+      const data = dec.still ? buildStill(pc, dec) : dec.v3 ? (part ? await blendFrame3(pc, dec, m, part) : await buildFrame3(pc, dec, m)) : await buildFrame(pc, dec, m);
       if (dec !== this.dec || !this.app) throw new Error('stale');
       if (this.pass) this.arCrop(data);              // passthrough: the 4DGS's walls give way to your room
       const res = new pc.GSplatResource(this.app.graphicsDevice, data);
