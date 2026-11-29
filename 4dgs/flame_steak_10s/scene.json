@@ -84,12 +84,6 @@
   "mode": "arc",
   "margin": 10
  },
- "format": "f4st",
- "parts": [
-  "n3dv_10s_spacetime.f4st.01"
- ],
- "bytes": 24344774,
- "download_bytes": 24344774,
  "ar": {
   "view": "cam1",
   "center": [
@@ -97,5 +91,14 @@
    -3.18,
    12.54
   ]
- }
+ },
+ "format": "f4st",
+ "parts": [
+  "flame_steak_10s.f4st.01",
+  "flame_steak_10s.f4st.02"
+ ],
+ "bytes": 65494030,
+ "download_bytes": 65494030,
+ "splats": 530943,
+ "sh_degree": 3
 }

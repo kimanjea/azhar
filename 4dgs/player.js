@@ -174,9 +174,14 @@ async function fetchF4ST(urls, total, onProgress) {
   // each splat's alive window (opacity above 1/255): |t - centre| < 3.33 x lifetime; sorted by start for quick lookups
   const lo = new Float32Array(n), hi = new Float32Array(n);
   for (let i = 0; i < n; i++) { const w = 3.33 * col.dur[i]; lo[i] = col.tau[i] - w; hi[i] = col.tau[i] + w; }
-  const order = Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => lo[a] - lo[b]);
+  const perm = Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => lo[a] - lo[b]);
+  // store the splats in that order, so each moment reads and writes memory in runs instead of jumping around
+  for (const p of Object.keys(col)) { const a = col[p], b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = a[perm[i]]; col[p] = b; }
+  const lo2 = new Float32Array(n), hi2 = new Float32Array(n);
+  for (let i = 0; i < n; i++) { lo2[i] = lo[perm[i]]; hi2[i] = hi[perm[i]]; }
+  const order = Uint32Array.from({ length: n }, (_, i) => i);
   const out = ['x', 'y', 'z', 'opacity', ...h.props.filter((p) => /^(scale_|rot_|f_dc_|f_rest_)/.test(p) && col[p])];
-  return { spacetime: true, h: { ...h, splats: n }, col, lo, hi, order, out };
+  return { spacetime: true, h: { ...h, splats: n }, col, lo: lo2, hi: hi2, order, out };
 }
 
 function buildST(pc, dec, t) {
@@ -195,6 +200,53 @@ function buildST(pc, dec, t) {
   for (const p of out.slice(4)) { const s = col[p], d = arrs[p]; for (let k = 0; k < m; k++) d[k] = s[idx[k]]; }
   return new pc.GSplatData([{ name: 'vertex', count: m,
     properties: out.map((name) => ({ type: 'float', name, storage: arrs[name], byteSize: 4 })) }]);
+}
+
+// Spacetime, fast path: every splat goes to the GPU once (shape, turn, colour never change over time). Each moment
+// then only rewrites, for the splats alive then, where they are and how visible they are (4 numbers each) in the
+// textures already on the GPU, and switches off the ones that just died. No rebuilding, so big clips play in real time.
+function buildSTLive(pc, dec, device) {
+  const { col, h } = dec, n = h.splats;
+  const props = ['x', 'y', 'z', 'opacity', ...h.props.filter((p) => /^(scale_|rot_|f_dc_|f_rest_)/.test(p) && col[p])];
+  const data = new pc.GSplatData([{ name: 'vertex', count: n,
+    properties: props.map((name) => ({ type: 'float', name, storage: col[name], byteSize: 4 })) }]);
+  const res = new pc.GSplatResource(device, data);
+  const texA = res.streams.getTexture('transformA'), texC = res.streams.getTexture('splatColor');
+  const A = new Float32Array(texA.lock().buffer); texA.unlock();          // x y z (+ packed turn, left alone)
+  const C = texC.lock();                                                   // r g b a as half floats
+  for (let i = 0; i < n; i++) C[i * 4 + 3] = 0;                            // nothing visible until its moment
+  texC.unlock();
+  const sig = new Float32Array(n);
+  for (let i = 0; i < n; i++) sig[i] = 1 / (1 + Math.exp(-col.opacity[i]));
+  const ab = res.aabb; ab.halfExtents.mulScalar(1.25);                    // room for the motion
+  const f2h = pc.FloatPacking.float2Half, H = new Uint16Array(4097);     // visibility 0..1 -> half float, by table
+  for (let q = 0; q <= 4096; q++) H[q] = f2h(q / 4096);
+  return { res, texA, texC, A, C, sig, dec, H, ONCE: pc.WORKBUFFER_UPDATE_ONCE, alive: new Uint32Array(n), next: new Uint32Array(n), nAlive: 0, t: null,
+           times: { set: 0, upload: 0 } };
+}
+
+function setSTLive(L, t) {
+  const t0 = performance.now();
+  const { col, lo, hi, order } = L.dec, { A, C, sig, H } = L, centers = L.res.centers;
+  for (let k = 0; k < L.nAlive; k++) C[L.alive[k] * 4 + 3] = 0;           // last moment's splats: off
+  const { x, y, z, vx, vy, vz, tau, dur } = col, nx = L.next;
+  let m = 0;
+  for (let j = 0; j < order.length; j++) {
+    const i = order[j]; if (lo[i] > t) break; if (hi[i] < t) continue;
+    const dt = t - tau[i], life = Math.exp(-0.5 * (dt / dur[i]) ** 2);
+    const px = x[i] + vx[i] * dt, py = y[i] + vy[i] * dt, pz = z[i] + vz[i] * dt;
+    A[i * 4] = px; A[i * 4 + 1] = py; A[i * 4 + 2] = pz;
+    centers[i * 3] = px; centers[i * 3 + 1] = py; centers[i * 3 + 2] = pz;
+    C[i * 4 + 3] = H[(Math.min(1, life * sig[i]) * 4096 + 0.5) | 0];
+    nx[m++] = i;
+  }
+  L.next = L.alive; L.alive = nx; L.nAlive = m; L.t = t;
+  const t1 = performance.now();
+  L.texA.lock(); L.texA.unlock(); L.texC.lock(); L.texC.unlock();          // upload the changed textures
+  L.times.set = L.times.set * 0.8 + (t1 - t0) * 0.2; L.times.upload = L.times.upload * 0.8 + (performance.now() - t1) * 0.2;
+  L.res.centersVersion++;                                                  // depth sorting gets the new places
+  // and the renderer copies this splat's changed textures again (it keeps its own copy and otherwise wouldn't)
+  if (L.e) L.e.gsplat.workBufferUpdate = L.ONCE;
 }
 
 // A still 3DGS (the 3DGS category): one .sog file, shown as a single moment with no timeline. Everything else
@@ -511,7 +563,8 @@ class Player {
   // the room's walls are cut away only in passthrough, so rebuild the cached moments when it changes
   reloadFrames() {
     if (!this.cache || !this.live) return;
-    for (const f of this.cache.values()) { f.e.destroy(); f.res.destroy?.(); }
+    for (const f of this.cache.values()) if (!f.live) { f.e.destroy(); f.res.destroy?.(); }
+    this.dropLive();
     this.cache.clear(); this.dec.state = null; this.dec.vals = null; this.cur = null;
     this.seek(this.i);
   }
@@ -785,6 +838,8 @@ class Player {
 
   arUpdate() {
     if (!this.camera || !this.content || !this.scene?.ar) return;
+    if (this.attract) this.setSpin(false);                  // the automatic sway is for the page view only
+    if (this.zoomS !== undefined && this.zoomS !== 1) { this.zoomS = 1; this.content.setLocalScale(1, 1, 1); }
     const pc = this.pc, s = this.arState, { e, T } = this.arFrame();
     const back = e.clone().sub(T), dist = back.length() * s.zoom;
     this.camera.setPosition(T.clone().add(back.normalize().mulScalar(dist)));
@@ -813,6 +868,7 @@ class Player {
 
   setSpin(on) {
     this.spinOn = on && !reduceMotion;
+    if (!this.spinOn) this.attract = false;
     this.$('.s4d-spin')?.setAttribute('aria-pressed', String(this.spinOn));
     if (!this.spinOn) this.spinPhase = 0;
   }
@@ -851,14 +907,19 @@ class Player {
     const goal = t.on ? 1 : 0;
     t.yaw += ((t.ty * goal) - t.yaw) * 0.15; t.pitch += ((t.tp * goal) - t.pitch) * 0.15;
     if (this.spinOn) {
-      if (this.limitOn) { this.spinPhase += dt * 0.35; this.spinYaw = this.spinRange() * Math.sin(this.spinPhase); }
+      if (this.limitOn) { this.spinPhase += dt * 0.35; this.spinYaw = (this.attract ? Math.min(12, this.spinRange()) : this.spinRange()) * Math.sin(this.spinPhase); }
       else this.spinYaw = (this.spinYaw + dt * 8) % 360;
     } else if (this.limitOn) this.spinYaw *= 0.9;
-    if (Math.abs(t.yaw) < 1e-3 && Math.abs(t.pitch) < 1e-3 && !t.on && Math.abs(this.spinYaw) < 1e-3 && !this.spinOn) return;
-    const right = this.camera.right.clone();
+    // the automatic sway also eases a little closer and back (scaled about the point the view looks at)
+    const zGoal = this.attract ? 1 + 0.06 * Math.sin(this.spinPhase * 0.7) : 1;
+    this.zoomS = (this.zoomS ?? 1) + (zGoal - (this.zoomS ?? 1)) * 0.08;
+    if (Math.abs(t.yaw) < 1e-3 && Math.abs(t.pitch) < 1e-3 && !t.on && Math.abs(this.spinYaw) < 1e-3 && !this.spinOn
+        && Math.abs(this.zoomS - 1) < 1e-4) return;
+    const right = this.camera.right.clone(), zs = this.zoomS;
     const q = new pc.Quat().setFromAxisAngle(pc.Vec3.UP, -(t.yaw + this.spinYaw)).mul(new pc.Quat().setFromAxisAngle(right, -t.pitch));
-    const off = q.transformVector(this.pivot.clone().mulScalar(-1)).add(this.pivot);
+    const off = q.transformVector(this.pivot.clone().mulScalar(-zs)).add(this.pivot);
     this.content.setLocalRotation(q);
+    this.content.setLocalScale(zs, zs, zs);
     this.content.setLocalPosition(off);
   }
 
@@ -931,7 +992,8 @@ class Player {
   teardown() {
     this.gen++; this.live = false; this.playing = false;
     if (this.app) {
-      for (const f of this.cache.values()) { f.e.destroy(); f.res.destroy?.(); }
+      for (const f of this.cache.values()) if (!f.live) { f.e.destroy(); f.res.destroy?.(); }
+      this.dropLive();
       this.cache.clear();
       this.resize?.disconnect();
       this.app.destroy(); this.app = null;
@@ -985,6 +1047,8 @@ class Player {
       this.live = true;
       this.root.classList.toggle('is-still', !!dec.still);
       this.playing = !reduceMotion && !dec.still;
+      // show passers-by that it's 3D: sway side to side and ease in and out until someone touches it
+      if (!this.ar) { this.setSpin(true); this.attract = this.spinOn; }
       this.render();
     } catch (e) {
       if (gen !== this.gen) return;
@@ -1102,9 +1166,35 @@ class Player {
   // Timeline: moment i, plus in-between step j of `sub` (smooth playback). A step's cache key is i + j/sub.
   keyOf(i, j) { return j && i + 1 < this.frames ? i + j / this.sub : i; }
 
+  // spacetime clips: one splat on the GPU, moments set in place (not in passthrough with a crop, which trims each moment)
+  liveST() { return this.dec?.spacetime && !(this.pass && this.scene?.ar?.crop) && !/[?&]nolive/.test(location.search); }
+
+  loadLive(k) {
+    if (!this.stLive || this.stLive.dec !== this.dec) {
+      this.dropLive();
+      const pc = this.pc, L = buildSTLive(pc, this.dec, this.app.graphicsDevice);
+      const e = new pc.Entity('spacetime');
+      e.addComponent('gsplat');
+      e.gsplat.resource = L.res;
+      const r = this.scene.rotation; e.setLocalRotation(new pc.Quat(r[0], r[1], r[2], r[3]));
+      e.enabled = false;
+      this.content.addChild(e);
+      L.e = e; this.stLive = L;
+    }
+    let f = this.cache.get(k);
+    if (!f) { f = { e: this.stLive.e, res: null, live: true }; this.cache.set(k, f); }
+    return Promise.resolve(f);
+  }
+
+  dropLive() {
+    if (!this.stLive) return;
+    this.stLive.e.destroy(); this.stLive.res.destroy?.(); this.stLive = null;
+  }
+
   load(k) {
     if (this.cache.has(k)) return Promise.resolve(this.cache.get(k));
     if (this.loading.has(k)) return this.loading.get(k);
+    if (this.liveST()) return this.loadLive(k);
     const dec = this.dec;
     const p = this.chain.then(() => new Promise((r) => setTimeout(r, 0))).then(async () => {
       this.loading.delete(k);
@@ -1131,7 +1221,13 @@ class Player {
 
   show(k, i = Math.floor(k), j = 0) {
     const f = this.cache.get(k); if (!f) return false;
-    const prev = this.cache.get(this.cur ?? this.i); if (prev && prev !== f) prev.e.enabled = false;
+    if (f.live && this.stLive && this.stLive.t !== k) {
+      const t0 = performance.now();
+      setSTLive(this.stLive, k);
+      const ms = performance.now() - t0;
+      this.buildMs = this.buildMs ? this.buildMs * 0.8 + ms * 0.2 : ms;
+    }
+    const prev = this.cache.get(this.cur ?? this.i); if (prev && prev !== f && prev.e !== f.e) prev.e.enabled = false;
     f.e.enabled = true; this.cur = k; this.i = i; this.j = j; this.render(); return true;
   }
 
@@ -1141,7 +1237,7 @@ class Player {
       const m = (this.i + d + n) % n;
       for (let j = 0; j < this.sub; j++) { const key = this.keyOf(m, j); if (!keep.has(key)) { keep.add(key); if (d >= 0) order.push(key); } }
     }
-    for (const [k, f] of this.cache) if (!keep.has(k) && k !== this.cur) { f.e.destroy(); f.res.destroy?.(); this.cache.delete(k); }
+    for (const [k, f] of this.cache) if (!keep.has(k) && k !== this.cur) { if (!f.live) { f.e.destroy(); f.res.destroy?.(); } this.cache.delete(k); }
     if (dec?.vals) for (const m of dec.vals.keys()) { const d = (m - this.i + n) % n; if (d > AHEAD + 1 && d < n - BEHIND) dec.vals.delete(m); }
     for (const key of order) if (key !== this.cur) this.load(key).catch(() => {});
   }
