@@ -244,7 +244,10 @@ function setSTLive(L, t) {
   const t1 = performance.now();
   L.texA.lock(); L.texA.unlock(); L.texC.lock(); L.texC.unlock();          // upload the changed textures
   L.times.set = L.times.set * 0.8 + (t1 - t0) * 0.2; L.times.upload = L.times.upload * 0.8 + (performance.now() - t1) * 0.2;
-  L.res.centersVersion++;                                                  // depth sorting gets the new places
+  // depth sorting gets the new places, but at most every 150 ms: each request restarts the sort and the picture only
+  // changes when a sort finishes, so asking every frame starved it on big clips (it froze while the clock ran on)
+  const now = performance.now();
+  if (!(now - L.sortedAt < 150)) { L.res.centersVersion++; L.sortedAt = now; }
   // and the renderer copies this splat's changed textures again (it keeps its own copy and otherwise wouldn't)
   if (L.e) L.e.gsplat.workBufferUpdate = L.ONCE;
 }
