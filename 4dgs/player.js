@@ -1261,8 +1261,8 @@ class Player {
     return Math.max(1, Math.min(cap, afford, Math.round(hz / (this.fps * this.speed))));
   }
 
-  // Playback speed dial: drag it (up or right is faster), scroll on it or use the arrow keys for any speed from 0.1x
-  // to 2x, with soft stops at 1/4, 1/2, 1 and 2. A tap without dragging steps 1 -> 1/2 -> 1/4 -> 2 as before.
+  // Playback speed dial: scroll on it (up is faster, down is slower), drag it up or down, or use the arrow keys, for
+  // any speed from 0.1x to 2x with soft stops at 1/4, 1/2, 1 and 2. A tap does nothing (no cycling through speeds).
   initSpeedDial() {
     const b = this.$('.s4d-speed'); if (!b) return;
     const MIN = 0.1, MAX = 2, STOPS = [0.25, 0.5, 1, 2];
@@ -1271,27 +1271,30 @@ class Player {
     this.dialP = toP;
     b.classList.add('s4d-dial'); b.setAttribute('role', 'slider');
     b.setAttribute('aria-valuemin', String(MIN)); b.setAttribute('aria-valuemax', String(MAX));
-    b.title = 'Playback speed: drag or scroll to turn, tap to step';
+    b.title = 'Playback speed: scroll or drag up for faster, down for slower';
     b.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><path class="s4d-dial-track" pathLength="100" d="M6.81 25.19A13 13 0 1 1 25.19 25.19"/>'
       + '<path class="s4d-dial-fill" pathLength="100" d="M6.81 25.19A13 13 0 1 1 25.19 25.19"/></svg><span class="s4d-dial-val"></span>';
-    let drag = null, dragged = false;
-    b.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, p: toP(this.speed) }; dragged = false; try { b.setPointerCapture(e.pointerId); } catch { /* keep turning without capture */ } });
+    let drag = null, dragged = false, raw = toP(1);
+    b.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, p: raw }; dragged = false; try { b.setPointerCapture(e.pointerId); } catch { /* keep turning without capture */ } });
     b.addEventListener('pointermove', (e) => {
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!dragged && Math.abs(dx) + Math.abs(dy) < 4) return;
-      dragged = true; this.setSpeed(snap(fromP(drag.p + (dx - dy) / 140)));
+      dragged = true; raw = Math.min(1, Math.max(0, drag.p - dy / 120)); this.setSpeed(snap(fromP(raw)));
     });
     const end = () => { drag = null; };
     b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
-    b.addEventListener('click', () => {
-      if (dragged) { dragged = false; return; }
-      const s = [1, 0.5, 0.25, 2]; const i = s.indexOf(this.speed); this.setSpeed(s[(i + 1) % s.length]);
-    });
-    b.addEventListener('wheel', (e) => { e.preventDefault(); this.setSpeed(snap(fromP(toP(this.speed) - Math.sign(e.deltaY) * 0.04))); }, { passive: false });
+    // scroll up = faster; by how far the wheel or trackpad moved (a mouse notch is ~100), so trackpads don't race
+    b.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const d = (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 0.0004;
+      // the unsnapped position adds up underneath, so small trackpad moves still get past a soft stop
+      raw = Math.min(1, Math.max(0, raw - Math.max(-0.08, Math.min(0.08, d))));
+      this.setSpeed(snap(fromP(raw)));
+    }, { passive: false });
     b.addEventListener('keydown', (e) => {
       const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
-      e.preventDefault(); this.setSpeed(snap(fromP(toP(this.speed) + d * 0.05)));
+      e.preventDefault(); raw = Math.min(1, Math.max(0, toP(this.speed) + d * 0.05)); this.setSpeed(snap(fromP(raw)));
     });
     this.setSpeed(1);
   }
@@ -1309,6 +1312,19 @@ class Player {
   tick(dt) {
     this.dtAvg = this.dtAvg ? this.dtAvg * 0.95 + dt * 0.05 : dt;
     if (!this.live || !this.playing || !this.visible) return;
+    // spacetime clips: any moment can be worked out on the spot, so the clip follows the real clock at the chosen
+    // speed (stepping one moment per screen frame lost time whenever the screen fell behind: 2x played at ~1.3x)
+    if (this.stLive && this.stLive.dec === this.dec && this.liveST()) {
+      if (this.clock == null || this.cur !== this.clockCur) this.clock = this.cur ?? this.i;   // moved by seek / scrub
+      this.clock = (this.clock + Math.min(dt, 0.1) * this.fps * this.speed) % this.frames;
+      const k = Math.min(this.clock, this.frames - 1), L = this.stLive;
+      const t0 = performance.now();
+      setSTLive(L, k);
+      const ms = performance.now() - t0;
+      this.buildMs = this.buildMs ? this.buildMs * 0.8 + ms * 0.2 : ms;
+      L.e.enabled = true; this.cur = this.clockCur = k; this.i = Math.floor(k); this.j = 0; this.render();
+      return;
+    }
     const step = 1 / (this.fps * this.speed * this.sub);
     this.acc += dt;
     if (this.acc < step) return;
