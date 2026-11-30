@@ -334,9 +334,9 @@ class Player {
     new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; }).observe(root);
     this.$('.s4d-play').addEventListener('click', () => { if (this.live) { this.playing = !this.playing; this.render(); } });
     this.$('.s4d-scrub').addEventListener('input', (e) => { if (this.live) { this.playing = false; this.seek(Number(e.target.value)); this.render(); } });
-    // playback speed: 1x, half, quarter (slow motion, smooth), double
+    // playback speed: a dial from 0.1x to 2x (see initSpeedDial)
     this.speed = 1;
-    this.$('.s4d-speed')?.addEventListener('click', () => { const s = [1, 0.5, 0.25, 2]; this.setSpeed(s[(s.indexOf(this.speed) + 1) % s.length]); });
+    this.initSpeedDial();
     // view buttons are rebuilt for each item (a clip may have more or fewer cameras), so listen on the player
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && this.live) this.goTo(b.dataset.view); });
     Player.all.push(this);
@@ -1261,9 +1261,49 @@ class Player {
     return Math.max(1, Math.min(cap, afford, Math.round(hz / (this.fps * this.speed))));
   }
 
+  // Playback speed dial: drag it (up or right is faster), scroll on it or use the arrow keys for any speed from 0.1x
+  // to 2x, with soft stops at 1/4, 1/2, 1 and 2. A tap without dragging steps 1 -> 1/2 -> 1/4 -> 2 as before.
+  initSpeedDial() {
+    const b = this.$('.s4d-speed'); if (!b) return;
+    const MIN = 0.1, MAX = 2, STOPS = [0.25, 0.5, 1, 2];
+    const toP = (s) => Math.log(s / MIN) / Math.log(MAX / MIN), fromP = (p) => MIN * (MAX / MIN) ** Math.min(1, Math.max(0, p));
+    const snap = (s) => STOPS.find((d) => Math.abs(Math.log(s / d)) < 0.05) ?? s;
+    this.dialP = toP;
+    b.classList.add('s4d-dial'); b.setAttribute('role', 'slider');
+    b.setAttribute('aria-valuemin', String(MIN)); b.setAttribute('aria-valuemax', String(MAX));
+    b.title = 'Playback speed: drag or scroll to turn, tap to step';
+    b.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><path class="s4d-dial-track" pathLength="100" d="M6.81 25.19A13 13 0 1 1 25.19 25.19"/>'
+      + '<path class="s4d-dial-fill" pathLength="100" d="M6.81 25.19A13 13 0 1 1 25.19 25.19"/></svg><span class="s4d-dial-val"></span>';
+    let drag = null, dragged = false;
+    b.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, p: toP(this.speed) }; dragged = false; try { b.setPointerCapture(e.pointerId); } catch { /* keep turning without capture */ } });
+    b.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!dragged && Math.abs(dx) + Math.abs(dy) < 4) return;
+      dragged = true; this.setSpeed(snap(fromP(drag.p + (dx - dy) / 140)));
+    });
+    const end = () => { drag = null; };
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+    b.addEventListener('click', () => {
+      if (dragged) { dragged = false; return; }
+      const s = [1, 0.5, 0.25, 2]; const i = s.indexOf(this.speed); this.setSpeed(s[(i + 1) % s.length]);
+    });
+    b.addEventListener('wheel', (e) => { e.preventDefault(); this.setSpeed(snap(fromP(toP(this.speed) - Math.sign(e.deltaY) * 0.04))); }, { passive: false });
+    b.addEventListener('keydown', (e) => {
+      const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
+      e.preventDefault(); this.setSpeed(snap(fromP(toP(this.speed) + d * 0.05)));
+    });
+    this.setSpeed(1);
+  }
+
   setSpeed(s) {
     this.speed = s;
-    const b = this.$('.s4d-speed'); if (b) { b.textContent = `${s === 0.5 ? '½' : s === 0.25 ? '¼' : s}×`; b.setAttribute('aria-label', `Playback speed ${s}×`); }
+    const b = this.$('.s4d-speed'); if (!b) return;
+    const txt = `${s === 0.5 ? '½' : s === 0.25 ? '¼' : s >= 1 ? +s.toFixed(1) : s.toFixed(2).replace(/^0/, '').replace(/0$/, '')}×`;
+    const val = b.querySelector('.s4d-dial-val');
+    if (val) { val.textContent = txt; b.querySelector('.s4d-dial-fill').style.strokeDasharray = `${(this.dialP(s) * 100).toFixed(1)} 100`; }
+    else b.textContent = txt;
+    b.setAttribute('aria-valuenow', s.toFixed(2)); b.setAttribute('aria-valuetext', `${txt} speed`); b.setAttribute('aria-label', `Playback speed ${txt}`);
   }
 
   tick(dt) {
@@ -1279,12 +1319,19 @@ class Player {
     if (this.show(key, i, j)) { this.acc = Math.min(this.acc - step, step); this.prefetch(); } else this.load(key).catch(() => {});
   }
 
+  // the bar is only touched when something in it changed (rewriting it every step made the glass panel repaint
+  // all the time), and the time label is as wide as its longest text so the buttons never move or wrap
   render() {
-    const play = this.$('.s4d-play');
-    play.setAttribute('aria-label', this.playing ? 'Pause' : 'Play');
-    play.dataset.state = this.playing ? 'playing' : 'paused';
-    this.$('.s4d-scrub').value = String(this.i);
-    this.$('.s4d-time').textContent = `${clock(this.i / this.fps)} · ${this.i + 1}/${this.frames}`;
+    const play = this.$('.s4d-play'), state = this.playing ? 'playing' : 'paused';
+    if (play.dataset.state !== state) { play.dataset.state = state; play.setAttribute('aria-label', this.playing ? 'Pause' : 'Play'); }
+    const scrub = this.$('.s4d-scrub'), v = String(this.i);
+    if (scrub.value !== v) scrub.value = v;
+    const time = this.$('.s4d-time'), txt = `${clock(this.i / this.fps)} · ${this.i + 1}/${this.frames}`;
+    if (time.textContent !== txt) time.textContent = txt;
+    if (time.dataset.frames !== String(this.frames)) {
+      time.dataset.frames = String(this.frames);
+      time.style.minWidth = `${clock((this.frames - 1) / this.fps).replace(/\d/g, '0').length + 3 + 2 * String(this.frames).length + 1}ch`;
+    }
   }
 }
 
