@@ -6,7 +6,7 @@
    "scene": "4dgs/flame_steak_10s/scene.json",
    "poster": "4dgs/flame_steak_10s/poster.jpg",
    "alt": "A cook searing steak with a blowtorch, captured as a moving Gaussian splat",
-   "status": "10 seconds · 63 MB download",
+   "status": "10 seconds · 56 MB download",
    "about": "This 10-second clip was trained with my own pipeline, SplatPipe, from 20 fixed cameras. Every splat has its own moment, lifetime and motion, so the action stays sharp at any speed.",
    "ar": "4dgs/ar.html?s=flame_steak_10s",
    "ar_qr": "4dgs/flame_steak_10s/ar-qr.svg",
