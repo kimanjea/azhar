@@ -11,6 +11,18 @@
    "ar": "4dgs/ar.html?s=flame_steak_10s",
    "ar_qr": "4dgs/flame_steak_10s/ar-qr.svg",
    "credit": "Footage: <a href=\"https://github.com/facebookresearch/Neural_3D_Video\">Neural 3D Video dataset</a> (Li et al., CVPR 2022, Meta), <a href=\"https://creativecommons.org/licenses/by-nc/4.0/\">CC BY-NC 4.0</a>. Trained by me into a 4D Gaussian splat with SplatPipe."
+  },
+  {
+   "name": "coffee_martini_3s",
+   "title": "Coffee martini",
+   "scene": "4dgs/coffee_martini_3s/scene.json",
+   "poster": "4dgs/coffee_martini_3s/poster.jpg",
+   "alt": "A bartender pouring a coffee martini, captured as a moving Gaussian splat",
+   "status": "3 seconds · 16 MB download",
+   "about": "This 3-second clip was trained with my own pipeline, SplatPipe, from 17 fixed cameras. Every splat has its own moment, lifetime and motion, so the pour stays sharp at any speed.",
+   "ar": "4dgs/ar.html?s=coffee_martini_3s",
+   "ar_qr": "4dgs/coffee_martini_3s/ar-qr.svg",
+   "credit": "Footage: <a href=\"https://github.com/facebookresearch/Neural_3D_Video\">Neural 3D Video dataset</a> (Li et al., CVPR 2022, Meta), <a href=\"https://creativecommons.org/licenses/by-nc/4.0/\">CC BY-NC 4.0</a>. Trained by me into a 4D Gaussian splat with SplatPipe."
   }
  ]
 }
