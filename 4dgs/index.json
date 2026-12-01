@@ -7,7 +7,6 @@
    "poster": "4dgs/flame_steak_10s/poster.jpg",
    "alt": "A cook searing steak with a blowtorch, captured as a moving Gaussian splat",
    "status": "10 seconds · 56 MB download",
-   "about": "This 10-second clip was trained with my own pipeline, SplatPipe, from 20 fixed cameras. Every splat has its own moment, lifetime and motion, so the action stays sharp at any speed.",
    "ar": "4dgs/ar.html?s=flame_steak_10s",
    "ar_qr": "4dgs/flame_steak_10s/ar-qr.svg",
    "credit": "Footage: <a href=\"https://github.com/facebookresearch/Neural_3D_Video\">Neural 3D Video dataset</a> (Li et al., CVPR 2022, Meta), <a href=\"https://creativecommons.org/licenses/by-nc/4.0/\">CC BY-NC 4.0</a>. Trained by me into a 4D Gaussian splat with SplatPipe."
@@ -35,6 +34,17 @@
    "ar": "4dgs/ar.html?s=coffee_martini_3s",
    "ar_qr": "4dgs/coffee_martini_3s/ar-qr.svg",
    "credit": "Footage: <a href=\"https://github.com/facebookresearch/Neural_3D_Video\">Neural 3D Video dataset</a> (Li et al., CVPR 2022, Meta), <a href=\"https://creativecommons.org/licenses/by-nc/4.0/\">CC BY-NC 4.0</a>. Trained by me into a 4D Gaussian splat with SplatPipe."
+  },
+  {
+   "name": "enerf_actor_10s",
+   "title": "Actor with a toy panda",
+   "scene": "4dgs/enerf_actor_10s/scene.json",
+   "poster": "4dgs/enerf_actor_10s/poster.jpg",
+   "alt": "An actor turning a toy panda outdoors, captured as a moving Gaussian splat",
+   "status": "10 seconds · 38 MB download",
+   "ar": "4dgs/ar.html?s=enerf_actor_10s",
+   "ar_qr": "4dgs/enerf_actor_10s/ar-qr.svg",
+   "credit": "Footage: <a href=\"https://github.com/zju3dv/ENeRF\">ENeRF-Outdoor dataset</a> (Lin et al., SIGGRAPH Asia 2022, Zhejiang University). Trained by me into a 4D Gaussian splat with SplatPipe."
   }
  ]
 }
