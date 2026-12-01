@@ -13,6 +13,18 @@
    "credit": "Footage: <a href=\"https://github.com/facebookresearch/Neural_3D_Video\">Neural 3D Video dataset</a> (Li et al., CVPR 2022, Meta), <a href=\"https://creativecommons.org/licenses/by-nc/4.0/\">CC BY-NC 4.0</a>. Trained by me into a 4D Gaussian splat with SplatPipe."
   },
   {
+   "name": "cut_roasted_beef_10s",
+   "title": "Cut roasted beef",
+   "scene": "4dgs/cut_roasted_beef_10s/scene.json",
+   "poster": "4dgs/cut_roasted_beef_10s/poster.jpg",
+   "alt": "A chef carving roast beef, captured as a moving Gaussian splat",
+   "status": "10 seconds · 54 MB download",
+   "about": "This 10-second clip was trained with my own pipeline, SplatPipe, from 20 fixed cameras. Every splat has its own moment, lifetime and motion, so each cut stays sharp at any speed.",
+   "ar": "4dgs/ar.html?s=cut_roasted_beef_10s",
+   "ar_qr": "4dgs/cut_roasted_beef_10s/ar-qr.svg",
+   "credit": "Footage: <a href=\"https://github.com/facebookresearch/Neural_3D_Video\">Neural 3D Video dataset</a> (Li et al., CVPR 2022, Meta), <a href=\"https://creativecommons.org/licenses/by-nc/4.0/\">CC BY-NC 4.0</a>. Trained by me into a 4D Gaussian splat with SplatPipe."
+  },
+  {
    "name": "coffee_martini_3s",
    "title": "Coffee martini",
    "scene": "4dgs/coffee_martini_3s/scene.json",
