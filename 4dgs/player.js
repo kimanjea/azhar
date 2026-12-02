@@ -350,6 +350,7 @@ class Player {
       if (e.key === ' ') { this.playing = !this.playing; this.render(); e.preventDefault(); }
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { this.playing = false; this.seek(this.i + (e.key === 'ArrowRight' ? 1 : -1)); this.render(); }
     });
+    root.querySelectorAll('[data-view]').forEach(Player.shortLabel);
     this.initMore();
     this.initTilt();
     this.initTools();
@@ -1007,6 +1008,7 @@ class Player {
     names.forEach((n, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.dataset.view = n; b.setAttribute('aria-pressed', String(i === 0)); b.textContent = `View ${i + 1}`;
+      Player.shortLabel(b);
       box.insertBefore(b, tilt);
     });
   }
@@ -1384,6 +1386,13 @@ class Player {
 }
 
 Player.all = [];
+// "View 2" -> "View " in a span the CSS hides in a narrow player, so the button reads "2" there (its name stays "View 2")
+Player.shortLabel = (b) => {
+  const m = /^View (\d+)$/.exec(b.textContent.trim());
+  if (!m) return;
+  b.setAttribute('aria-label', `View ${m[1]}`);
+  b.innerHTML = `<span class="s4d-vword" aria-hidden="true">View </span>${m[1]}`;
+};
 for (const el of document.querySelectorAll('[data-splat4d]')) new Player(el);
 
 // Galleries: a section with data-gallery="<list>.json" can hold several splats. Swipe the strip of posters under the

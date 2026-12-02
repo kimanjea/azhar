@@ -349,7 +349,7 @@ strong { font-weight: 600; }
 .panel-inner .app-icon { width: 96px; height: 96px; border-radius: 22px; }
 .panel-inner b { font: 700 1.25rem/1.2 var(--display); letter-spacing: -0.02em; }
 .panel-inner span { color: var(--fg-2); font-size: var(--t-foot); }
-@media (max-width: 860px) { .feature { grid-template-columns: 1fr; gap: var(--space-5); } .feature:nth-of-type(even) .shot { order: 0; } }
+@media (max-width: 860px) { .feature { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); } .feature:nth-of-type(even) .shot { order: 0; } }
 
 /* ---------- Ledger (awards, grants) ---------- */
 .ledger { list-style: none; border-top: 1px solid var(--sep); }

@@ -74,7 +74,7 @@ html.s4d-noscroll, html.s4d-noscroll body { overflow: hidden; }
 .s4d-more-toggle[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
 .s4d-more-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
 .s4d-more-list[hidden] { display: none; }
-.s4d-more-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.s4d-more-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .s4d-more-list button { width: 100%; display: grid; gap: 6px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 .s4d-more-list img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; filter: var(--img-filter);
   box-shadow: 0 0 0 1px var(--sep) inset; transition: box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
@@ -203,6 +203,38 @@ body.ar-page { margin: 0; background: #000; overscroll-behavior: none; }
    screen (data-nofull). Same tools and gestures as the other splats. */
 .s4d.s4d-headshot { aspect-ratio: 4 / 5; width: min(100%, 460px); margin-top: var(--space-7); border-radius: var(--r-xl); }
 .s4d-headshot .s4d-cover { background: none; align-content: end; padding-bottom: var(--space-6); }
-.s4d-headshot .s4d-controls { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 2 * var(--space-3)); }
+.s4d-headshot .s4d-controls { width: fit-content; max-width: calc(100% - 2 * var(--space-3)); margin-inline: auto; }
 .s4d-headshot .s4d-hint { white-space: nowrap; }
 @media (max-width: 520px) { .s4d.s4d-headshot { margin-top: var(--space-6); } }
+
+/* Fit any screen. The player takes its width from the page and never pushes the page wider than the window
+   (inline-size containment), and adapts to its own width (container queries), wherever it sits. */
+.s4d { container: s4d / inline-size; max-width: 100%; }
+.s4d-shot { container: s4dslot / inline-size; }
+.s4d-shot, .s4d-strip, .s4d-more { min-width: 0; max-width: 100%; }
+/* a narrow slot (phones, under 440 px): a square player, so the scene keeps its room above the controls */
+@container s4dslot (max-width: 440px) {
+  .s4d:not(.s4d-arview):not(:fullscreen):not(.is-full) { aspect-ratio: 1 / 1; }
+}
+/* a narrow player: the bar folds onto two rows (playback on top, views underneath); narrower still, the views read
+   1 2 3 4 and the drag hint steps aside for the tools */
+@container s4d (max-width: 640px) {
+  .s4d-controls { flex-wrap: wrap; justify-content: center; row-gap: 6px; padding: 6px; border-radius: 20px; }
+  .s4d-controls::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
+  .s4d-controls > [data-view], .s4d-controls > .s4d-tilt { order: 2; }
+  .s4d-still .s4d-controls::before, .s4d.is-still .s4d-controls::before { display: none; }
+}
+@container s4d (max-width: 560px) {
+  .s4d-vword { display: none; }
+  .s4d-controls > [data-view] { min-width: 32px; padding: 0 10px; }
+  .s4d-hint { display: none !important; }
+}
+/* a very narrow player: smaller controls, and the clock gives way to the scrubber */
+@container s4d (max-width: 380px) {
+  .s4d-controls { gap: 6px; }
+  .s4d-controls button { font-size: .75rem; }
+  .s4d-time { display: none; }
+  .s4d-tools { gap: 4px; }
+  .s4d-tools button { width: 30px; height: 30px; }
+  .s4d-prev, .s4d-next { width: 34px; height: 34px; }
+}
