@@ -239,10 +239,10 @@ body.ar-page { margin: 0; background: #000; overscroll-behavior: none; }
   .s4d-prev, .s4d-next { width: 34px; height: 34px; }
 }
 
-/* ---- The Home headshot sits on the page itself: the page colour behind the splat, no frame ---- */
-.s4d.s4d-headshot { --s4d-bg: var(--bg); background: var(--bg); box-shadow: none; }
-.s4d-headshot .s4d-status { color: var(--fg-2); }
-.s4d-headshot .s4d-bar { background: var(--sep); }
+/* ---- The Home headshot: always on white (light and dark mode), no frame ---- */
+.s4d.s4d-headshot { --s4d-bg: #ffffff; background: #ffffff; box-shadow: none; }
+.s4d-headshot .s4d-status { color: #6e6e73; }
+.s4d-headshot .s4d-bar { background: rgb(0 0 0 / .1); }
 .s4d-headshot .s4d-bar > div { background: var(--accent); }
 /* on the page colour (white in light mode) a pressed control is white too: a soft shadow keeps its edge */
 :is(.s4d-headshot, .s4d-post) :is(.s4d-tools, .s4d-controls) button[aria-pressed="true"],
@@ -254,8 +254,8 @@ html:has(.feed.is-ready) { scroll-snap-type: y proximity; }
 .feed + .feature { margin-top: var(--space-9); }
 .feed:not(.is-ready) { min-height: 60vh; }
 .post { display: grid; gap: var(--space-4); scroll-snap-align: start; scroll-margin-top: 72px; }
-/* the scene on the page colour, like the Home headshot, as big as the window allows */
-.s4d.s4d-post { --s4d-bg: var(--bg); background: var(--bg); width: 100%; aspect-ratio: auto;
+/* each splat on white, like the Home headshot, as big as the window allows */
+.s4d.s4d-post { --s4d-bg: #ffffff; background: #ffffff; width: 100%; aspect-ratio: auto;
   height: clamp(360px, calc(100svh - 72px - 150px), 1000px); border-radius: var(--r-xl); }
 /* swipe up and down to scroll the feed; drag sideways or pinch to handle the scene */
 .s4d-post .s4d-canvas { touch-action: pan-y; }
