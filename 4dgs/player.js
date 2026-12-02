@@ -1218,12 +1218,14 @@ class Player {
     // portrait post) shows the same width of the scene and more above and below, instead of cropping its sides.
     this.fitFov = () => {
       if (this.ar) return;
-      // a 4D clip shows a little past its filmed frame at most (more would show the blur beyond it)
+      // The view opens up (up to a limit) until it is as wide as the designed framing. A 4D clip opens up only a
+      // little: past its filmed frame there is only blur. A still splat, filmed all round, can open up more.
       const clip = !this.scene.aspect && (this.scene.frames || 1) > 1;
       const f = this.scene.fov || 40, design = this.scene.aspect || (clip ? 1.1 : 1.6), a = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+      const k = Math.max(1, Math.min(design / a, clip ? 1.25 : 3));
       const cam = camera.camera;
-      if (a < design) { cam.horizontalFov = true; cam.fov = 2 * Math.atan(Math.tan(f * Math.PI / 360) * design) * 180 / Math.PI; }
-      else { cam.horizontalFov = false; cam.fov = f; }
+      cam.horizontalFov = false;
+      cam.fov = 2 * Math.atan(Math.tan(f * Math.PI / 360) * k) * 180 / Math.PI;
     };
     this.fitFov();
     camera.addComponent('script');
@@ -1637,7 +1639,7 @@ async function initFeed(feed) {
   target?.scrollIntoView();
   if (navigator.connection?.saveData) return;       // asked to save data: each post waits for "View in 3D"
   // the post in view opens; the ones scrolled well away are let go (phones: Player.start keeps only one open)
-  const KEEP = SMALL ? 1 : 3;           // two tiles side by side on a wide screen, plus the last one seen
+  const KEEP = SMALL ? 1 : 2;           // the one in view and the last one seen
   let recent = [], queue = Promise.resolve();
   // one at a time: two viewers starting together (two tiles side by side) left the second one blank
   const open = (p) => { queue = queue.then(() => p.start()).catch(() => {}); };

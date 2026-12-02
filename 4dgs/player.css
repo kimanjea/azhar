@@ -248,15 +248,25 @@ body.ar-page { margin: 0; background: #000; overscroll-behavior: none; }
 :is(.s4d-headshot, .s4d-post) :is(.s4d-tools, .s4d-controls) button[aria-pressed="true"],
 :is(.s4d-headshot, .s4d-post) .s4d-menu-btn[aria-expanded="true"] { box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 2px 8px rgb(0 0 0 / .22); }
 
-/* ---- The gallery (Work page): a product-style grid, one tile per splat ----
-   Each splat on its own, on white, in the Home headshot's 4:5 shape: two columns on wide screens, one on phones,
-   a short title and one line underneath, scrolled up and down. */
-.feed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8) var(--space-5); }
-@media (min-width: 900px) { .feed { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* ---- The gallery (Work page): one splat at a time, like a store's front page ----
+   Each splat on its own, on white, as big as the screen: on a computer the full width and nearly a screen tall,
+   one after another; on a phone a single portrait slide that fills the screen, the page settling on each in turn.
+   A short title and one line sit underneath. */
+.feed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-9); }
 .feed + .feature { margin-top: var(--space-9); }
 .feed:not(.is-ready) { min-height: 60vh; }
 .post { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
-.s4d.s4d-post { --s4d-bg: #ffffff; background: #ffffff; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--r-lg); box-shadow: none; }
+.s4d.s4d-post { --s4d-bg: #ffffff; background: #ffffff; width: 100%; aspect-ratio: auto;
+  height: clamp(420px, calc(100svh - 64px - 120px), 1100px); border-radius: var(--r-lg); box-shadow: none; }
+/* phones and small tablets: slides, one portrait per screen, edge to edge */
+@media (max-width: 700px) {
+  html:has(.feed.is-ready) { scroll-snap-type: y proximity; }
+  .feed { gap: 0; margin-inline: calc(-1 * var(--gutter)); }
+  /* the page keeps 72px clear for the menu bar (57px): each slide starts right under it */
+  .post { min-height: calc(100svh - 57px); padding-bottom: var(--space-5); scroll-snap-align: start; scroll-margin-top: -15px; }
+  .s4d.s4d-post { height: calc(100svh - 57px - 132px); min-height: 360px; border-radius: 0; }
+  .post-cap { padding-inline: var(--gutter); }
+}
 /* swipe up and down to scroll the page; drag sideways or pinch to handle the scene */
 .s4d-post .s4d-canvas { touch-action: pan-y; }
 .s4d-post .s4d-hint { display: none !important; }      /* the tools sit where it would; the zoom tip shows when needed */
