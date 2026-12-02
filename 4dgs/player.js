@@ -354,6 +354,18 @@ class Player {
     this.initMore();
     this.initTilt();
     this.initTools();
+    // data-menu (the gallery): in a narrow player the tools and views fold into one ☰ menu
+    if ('menu' in root.dataset && !this.ar) this.initMenu();
+    // data-wheel="modifier" (the gallery): the mouse wheel scrolls the page; pinch, or Ctrl/⌘ + wheel, zooms the scene
+    if (root.dataset.wheel === 'modifier') {
+      root.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey || !e.target.classList?.contains('s4d-canvas')) return;
+        e.stopPropagation();                      // the camera never sees it, so the page scrolls as usual
+        this.zoomHint();
+      }, { capture: true });
+    }
+    // the background follows the page when the system switches between light and dark
+    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => this.applyBg());
     // Passthrough, hand tracking and Instructor mode: on the AR page, and on any player that has their buttons
     if (this.ar || root.querySelector('.s4d-pass, .s4d-hands, .s4d-teach')) this.initAR();
     // data-autoload: start loading as soon as the page has loaded (skipped when the visitor asked to save data)
@@ -875,6 +887,79 @@ class Player {
 
   resetView() { this.setSpin(false); if (this.lookMode) this.arRecenter(); this.goTo('cam1'); this.playing = !reduceMotion; this.seek(0); this.render(); this.holdSpin(); }
 
+  // the 3D view's background: the player's --s4d-bg (the page colour on the Home headshot and in the gallery)
+  applyBg() {
+    if (!this.camera || !this.pc) return;
+    const bg = getComputedStyle(this.root).getPropertyValue('--s4d-bg').trim();
+    if (!bg) return;
+    const c = new this.pc.Color(); c.fromString(bg);
+    if (this.pass) c.a = 0;
+    this.camera.camera.clearColor = c;
+  }
+
+  // "Pinch or hold Ctrl to zoom", shown for a moment when the wheel scrolled the page instead
+  zoomHint() {
+    let h = this.$('.s4d-zoomhint');
+    if (!h) {
+      h = document.createElement('p'); h.className = 's4d-zoomhint'; h.setAttribute('aria-hidden', 'true');
+      h.textContent = `Pinch, or hold ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} and scroll, to zoom`;
+      this.root.append(h);
+    }
+    h.classList.add('is-on');
+    clearTimeout(this.zoomHintT);
+    this.zoomHintT = setTimeout(() => h.classList.remove('is-on'), 1400);
+  }
+
+  // ☰ menu: the tools row becomes a labelled list, with the views underneath; in a wide player it stays a row
+  initMenu() {
+    const tools = this.$('.s4d-tools'); if (!tools) return;
+    this.root.classList.add('has-menu');
+    tools.id ||= `s4d-menu-${Player.all.length}`;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 's4d-menu-btn';
+    btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', tools.id);
+    btn.setAttribute('aria-label', 'Controls'); btn.title = 'Controls';
+    btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>';
+    tools.before(btn);
+    const views = this.menuViews = document.createElement('div');
+    views.className = 's4d-menu-views'; views.setAttribute('role', 'group'); views.setAttribute('aria-label', 'Views');
+    tools.append(views);
+    this.syncMenuViews();
+    const isOpen = () => this.root.classList.contains('menu-open');
+    const set = (open, refocus = false) => {
+      this.root.classList.toggle('menu-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) { this.syncMenuViews(); tools.querySelector('button:not([hidden])')?.focus({ preventScroll: true }); }
+      else if (refocus) btn.focus({ preventScroll: true });
+    };
+    btn.addEventListener('click', () => set(!isOpen()));
+    // picking something closes the menu (only when it is a menu, not the wide row)
+    tools.addEventListener('click', (e) => { if (isOpen() && e.target.closest('button')) setTimeout(() => set(false), 140); });
+    addEventListener('pointerdown', (e) => { if (isOpen() && !tools.contains(e.target) && !btn.contains(e.target)) set(false); });
+    this.root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) { e.stopPropagation(); set(false, true); } }, true);
+  }
+
+  // the menu's copy of the view buttons (and Tilt); the player's own click handling serves both
+  syncMenuViews() {
+    if (!this.menuViews) return;
+    const bar = [...this.root.querySelectorAll('.s4d-controls [data-view]')];
+    const copies = bar.map((b, i) => {
+      const c = document.createElement('button');
+      c.type = 'button'; c.dataset.view = b.dataset.view; c.textContent = String(i + 1);
+      c.setAttribute('aria-label', `View ${i + 1}`); c.setAttribute('aria-pressed', b.getAttribute('aria-pressed') || 'false');
+      return c;
+    });
+    const tilt = this.$('.s4d-controls .s4d-tilt');
+    if (tilt && !tilt.hidden) {
+      const t = document.createElement('button');
+      t.type = 'button'; t.className = 's4d-menu-tilt'; t.textContent = 'Tilt';
+      t.setAttribute('aria-pressed', tilt.getAttribute('aria-pressed') || 'false');
+      t.addEventListener('click', () => { tilt.click(); t.setAttribute('aria-pressed', tilt.getAttribute('aria-pressed')); });
+      copies.push(t);
+    }
+    this.menuViews.replaceChildren(...copies);
+  }
+
   // the Turn button (and S): on a data-spin="always" player, turning it off keeps it off until it's turned on again
   toggleSpin() {
     const on = !this.spinOn;
@@ -1011,6 +1096,7 @@ class Player {
       Player.shortLabel(b);
       box.insertBefore(b, tilt);
     });
+    this.syncMenuViews();
   }
 
   // the gallery: show another item in this player (the old one is released first)
@@ -1119,7 +1205,8 @@ class Player {
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
     // Let CSS size the canvas (100% of the player) and only match the drawing buffer to it.
     // app.resizeCanvas() would pin inline pixel sizes, so full screen stayed at the card size in a corner.
-    const fit = () => { canvas.style.width = ''; canvas.style.height = ''; app.updateCanvasSize(); };
+    const fit = () => { canvas.style.width = ''; canvas.style.height = ''; app.updateCanvasSize(); this.fitFov?.(); };
+    this.fitFov = null;
     (this.resize = new ResizeObserver(fit)).observe(this.root);
     fit();
     const bg = getComputedStyle(this.root).getPropertyValue('--s4d-bg').trim() || '#0b0b0c';
@@ -1127,6 +1214,17 @@ class Player {
     if (this.pass) c.a = 0;                      // see-through in passthrough, so the room shows behind the splats
     const camera = this.camera = new pc.Entity('camera');
     camera.addComponent('camera', { clearColor: c, fov: this.scene.fov || 40, nearClip: 0.01, farClip: 1000 });
+    // Keep the framing the views were made for (scene.json "aspect", 16:10 by default): a taller frame (a phone's
+    // portrait post) shows the same width of the scene and more above and below, instead of cropping its sides.
+    // (Still splats only, or a scene that sets "aspect": a 4D clip from fixed cameras has nothing real past its frame.)
+    this.fitFov = () => {
+      if (this.ar || (!this.scene.aspect && (this.scene.frames || 1) > 1)) return;
+      const f = this.scene.fov || 40, design = this.scene.aspect || 1.6, a = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+      const cam = camera.camera;
+      if (a < design) { cam.horizontalFov = true; cam.fov = 2 * Math.atan(Math.tan(f * Math.PI / 360) * design) * 180 / Math.PI; }
+      else { cam.horizontalFov = false; cam.fov = f; }
+    };
+    this.fitFov();
     camera.addComponent('script');
     app.root.addChild(camera);
     const controls = this.controls = camera.script.create(CameraControls);
@@ -1453,3 +1551,109 @@ async function initGallery(sec) {
   };
   strip.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(settle, 160); }, { passive: true });
 }
+
+// ---- The gallery (Work page): one up-and-down feed of every 4DGS clip and 3DGS splat ----
+// <div data-feed="4dgs/index.json 3dgs/index.json"></div> fills with one post per item, the lists taken in turn so
+// clips and splats mix. Each post is a full player (all the tools; a ☰ menu in a narrow one) and a caption. The post
+// in view loads by itself; players far out of view are let go, so only one or two are open at a time.
+const ICON = {
+  reset: '<path d="M3.2 6.2A5.2 5.2 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/>',
+  limit: '<path d="M2.5 11.5a6.5 6.5 0 0 1 11 0"/><path d="M8 13.5V9.2M8 9.2 5.4 4.6M8 9.2l2.6-4.6"/><circle cx="8" cy="13.5" r=".9"/>',
+  spin: '<ellipse cx="8" cy="8" rx="6.2" ry="2.6"/><path d="M12.6 4.6l1.6.8-.9 1.5"/><circle cx="8" cy="8" r="1.4"/>',
+  full: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
+  pass: '<path d="M1.8 5.2V3.4a1.6 1.6 0 0 1 1.6-1.6h1.8M10.8 1.8h1.8a1.6 1.6 0 0 1 1.6 1.6v1.8M14.2 10.8v1.8a1.6 1.6 0 0 1-1.6 1.6h-1.8M5.2 14.2H3.4a1.6 1.6 0 0 1-1.6-1.6v-1.8"/><path d="M8 4.6 11 6.3v3.4L8 11.4 5 9.7V6.3z"/><path d="M5 6.3 8 8l3-1.7M8 8v3.4"/>',
+  hands: '<path d="M5.5 8.5V3.2a1 1 0 0 1 2 0v4.3M7.5 7V2.4a1 1 0 0 1 2 0V7M9.5 7V3.2a1 1 0 0 1 2 0v5.3M11.5 6.4a1 1 0 0 1 2 0v3.1a4.6 4.6 0 0 1-4.6 4.6h-.6a4 4 0 0 1-3.3-1.8L3 9.6a1 1 0 0 1 1.6-1.2l.9 1.1"/>',
+  teach: '<path d="M1.2 6.2 8 3l6.8 3.2L8 9.4z"/><path d="M4.2 7.7v3.1c0 .9 1.7 1.9 3.8 1.9s3.8-1 3.8-1.9V7.7"/><path d="M14.8 6.2v3.6"/>',
+  flip: '<path d="M2.5 5.5h2l1.2-1.6h4.6l1.2 1.6h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/><path d="M5.6 9.4a2.5 2.5 0 0 1 4.2-1.6l.6.6M10.4 8.6a2.5 2.5 0 0 1-4.2 1.6l-.6-.6M10.4 7v1.4H9M5.6 11V9.6H7"/>',
+};
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function postHTML(it, i) {
+  const still = it.kind === '3d', id = `post-${esc(it.name)}`;
+  const tool = (cls, icon, label, key, pressed) => `<button type="button" class="s4d-${cls}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`} aria-label="${label}" title="${label}${key ? ` (${key})` : ''}"><svg viewBox="0 0 16 16" aria-hidden="true">${ICON[icon]}</svg></button>`;
+  const tools = [
+    tool('reset', 'reset', still ? 'Back to the first view' : 'Back to the first view and moment', 'R'),
+    still ? '' : tool('limit', 'limit', 'Filmed views only', 'L', true),
+    tool('spin', 'spin', 'Turn around slowly', 'S', false),
+    tool('full', 'full', 'Full screen', 'F', false),
+    tool('pass', 'pass', 'Passthrough: see it in your room', 'P', false),
+    tool('hands', 'hands', 'Hand tracking: pinch in the air to grab', 'H', false),
+    tool('teach', 'teach', 'Instructor mode: your hands show in front of the scene', 'I', false),
+    `<button type="button" class="s4d-flip" aria-label="Switch to the front camera" title="Switch camera"><svg viewBox="0 0 16 16" aria-hidden="true">${ICON.flip}</svg></button>`,
+  ].join('');
+  const views = [1, 2, 3, 4].map((n) => `<button type="button" data-view="cam${n}" aria-pressed="${n === 1}">View ${n}</button>`).join('');
+  const length = /second/.test(it.status || '') ? it.status.split(' · ')[0] : '';
+  const kind = still ? '3DGS' : '4DGS';
+  const about = it.about || (still ? 'A real place, captured in 3D. Walk around it and see it from any angle.'
+    : 'A real moment, captured in 3D and replayed in time. Step into it and study it from any angle.');
+  const actions = [
+    it.ar ? `<a class="btn btn-secondary btn-sm" href="${esc(it.ar)}">Open in AR</a>` : '',
+    it.usdz ? `<a class="btn btn-secondary btn-sm" href="${esc(it.usdz)}" download>Download USDZ<span class="post-size">${esc(it.usdz_size || '')}</span></a>` : '',
+    it.ar_qr ? `<details class="post-qr"><summary class="btn btn-secondary btn-sm">QR Code</summary><div class="post-qr-pop"><img src="${esc(it.ar_qr)}" alt="QR code that opens ${esc(it.title)} in AR on your phone" width="132" height="132" loading="lazy"><p>Scan with your phone to see it in your room. No app needed.</p></div></details>` : '',
+  ].join('');
+  return `<article class="post" data-kind="${it.kind}" id="${id}" aria-labelledby="${id}-title">
+  <div class="s4d s4d-post${still ? ' s4d-still' : ''}" data-splat4d data-menu data-wheel="modifier" data-scene="${esc(it.scene)}">
+    <img class="s4d-poster" src="${esc(it.poster)}" alt="${esc(it.alt || it.title)}" width="1440" height="900" loading="${i < 1 ? 'eager' : 'lazy'}" decoding="async">
+    <canvas class="s4d-canvas" tabindex="0" aria-label="${esc(it.title)}: interactive 3D view. Drag to look around; pinch, or hold Ctrl and scroll, to zoom.${still ? '' : ' Space plays or pauses.'}"></canvas>
+    <div class="s4d-cover">
+      <button class="btn btn-primary s4d-start" type="button">View in 3D</button>
+      <div class="s4d-bar" aria-hidden="true"><div></div></div>
+      <p class="s4d-status" role="status">${esc(it.status || '')}</p>
+    </div>
+    <div class="s4d-tools">${tools}</div>
+    <p class="s4d-hint" aria-hidden="true">Drag to look around · Pinch to zoom</p>
+    <div class="s4d-controls">
+      <button class="s4d-play" type="button" aria-label="Pause"></button>
+      <input class="s4d-scrub" type="range" min="0" max="0" value="0" aria-label="Moment">
+      <span class="s4d-time">0:00</span>
+      <button type="button" class="s4d-speed" aria-label="Playback speed 1×" title="Playback speed">1×</button>
+      ${views}
+      <button type="button" class="s4d-tilt" aria-pressed="false" hidden>Tilt</button>
+    </div>
+  </div>
+  <div class="post-cap">
+    <div class="post-head">
+      <div>
+        <p class="post-kind"><span class="post-badge">${kind}</span>${length ? `<span>${esc(length)}</span>` : ''}</p>
+        <h3 class="post-title" id="${id}-title">${esc(it.title)}</h3>
+      </div>
+      <div class="post-actions">${actions}</div>
+    </div>
+    <p class="post-about">${esc(about)}</p>
+    ${it.credit ? `<p class="post-credit">${it.credit}</p>` : ''}
+  </div>
+</article>`;
+}
+
+async function initFeed(feed) {
+  const lists = feed.dataset.feed.trim().split(/\s+/);
+  const groups = await Promise.all(lists.map(async (u) => {
+    try { return ((await (await fetch(u)).json()).items || []).map((it) => ({ ...it, kind: /3dgs/.test(u) ? '3d' : '4d' })); }
+    catch { return []; }
+  }));
+  const items = [];
+  for (let i = 0, n = Math.max(0, ...groups.map((g) => g.length)); i < n; i++) for (const g of groups) if (g[i]) items.push(g[i]);
+  if (!items.length) return;
+  const t = document.createElement('template');
+  t.innerHTML = items.map(postHTML).join('');
+  feed.replaceChildren(t.content);
+  feed.classList.add('is-ready');
+  const players = [...feed.querySelectorAll('[data-splat4d]')].map((el) => new Player(el));
+  // links to the old sections (the AR pages' close button): #4dgs is the feed, #3dgs its first splat
+  const target = location.hash === '#3dgs' ? feed.querySelector('.post[data-kind="3d"]') : location.hash ? document.getElementById(location.hash.slice(1)) : null;
+  target?.scrollIntoView();
+  if (navigator.connection?.saveData) return;       // asked to save data: each post waits for "View in 3D"
+  // the post in view opens; the ones scrolled well away are let go (phones: Player.start keeps only one open)
+  const KEEP = SMALL ? 1 : 2;
+  let recent = [];
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const p = e.target.s4dPlayer;
+      p.near = e.isIntersecting;
+      if (e.intersectionRatio >= 0.45) { recent = [p, ...recent.filter((x) => x !== p)]; p.start(); }
+    }
+    for (const p of recent.slice(KEEP)) if (!p.near && (p.live || p.root.classList.contains('is-loading'))) p.teardown();
+  }, { threshold: [0, 0.45] });
+  players.forEach((p) => io.observe(p.root));
+}
+for (const feed of document.querySelectorAll('[data-feed]')) initFeed(feed);

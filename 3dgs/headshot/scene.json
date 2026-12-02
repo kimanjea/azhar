@@ -85,5 +85,6 @@
  },
  "orbit": {
   "mode": "free"
- }
+ },
+ "aspect": 0.8
 }
