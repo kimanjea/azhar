@@ -1216,10 +1216,11 @@ class Player {
     camera.addComponent('camera', { clearColor: c, fov: this.scene.fov || 40, nearClip: 0.01, farClip: 1000 });
     // Keep the framing the views were made for (scene.json "aspect", 16:10 by default): a taller frame (a phone's
     // portrait post) shows the same width of the scene and more above and below, instead of cropping its sides.
-    // (Still splats only, or a scene that sets "aspect": a 4D clip from fixed cameras has nothing real past its frame.)
     this.fitFov = () => {
-      if (this.ar || (!this.scene.aspect && (this.scene.frames || 1) > 1)) return;
-      const f = this.scene.fov || 40, design = this.scene.aspect || 1.6, a = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+      if (this.ar) return;
+      // a 4D clip shows a little past its filmed frame at most (more would show the blur beyond it)
+      const clip = !this.scene.aspect && (this.scene.frames || 1) > 1;
+      const f = this.scene.fov || 40, design = this.scene.aspect || (clip ? 1.1 : 1.6), a = canvas.clientWidth / Math.max(1, canvas.clientHeight);
       const cam = camera.camera;
       if (a < design) { cam.horizontalFov = true; cam.fov = 2 * Math.atan(Math.tan(f * Math.PI / 360) * design) * 180 / Math.PI; }
       else { cam.horizontalFov = false; cam.fov = f; }
@@ -1583,14 +1584,12 @@ function postHTML(it, i) {
   ].join('');
   const views = [1, 2, 3, 4].map((n) => `<button type="button" data-view="cam${n}" aria-pressed="${n === 1}">View ${n}</button>`).join('');
   const length = /second/.test(it.status || '') ? it.status.split(' · ')[0] : '';
-  const kind = still ? '3DGS' : '4DGS';
-  const about = it.about || (still ? 'A real place, captured in 3D. Walk around it and see it from any angle.'
-    : 'A real moment, captured in 3D and replayed in time. Step into it and study it from any angle.');
-  const actions = [
-    it.ar ? `<a class="btn btn-secondary btn-sm" href="${esc(it.ar)}">Open in AR</a>` : '',
-    it.usdz ? `<a class="btn btn-secondary btn-sm" href="${esc(it.usdz)}" download>Download USDZ<span class="post-size">${esc(it.usdz_size || '')}</span></a>` : '',
-    it.ar_qr ? `<details class="post-qr"><summary class="btn btn-secondary btn-sm">QR Code</summary><div class="post-qr-pop"><img src="${esc(it.ar_qr)}" alt="QR code that opens ${esc(it.title)} in AR on your phone" width="132" height="132" loading="lazy"><p>Scan with your phone to see it in your room. No app needed.</p></div></details>` : '',
-  ].join('');
+  const meta = [
+    `<span>${still ? '3DGS' : '4DGS'}${length ? `, ${esc(length)}` : ''}</span>`,
+    it.ar ? `<a href="${esc(it.ar)}">Open in AR</a>` : '',
+    it.usdz ? `<a href="${esc(it.usdz)}" download>USDZ, ${esc(it.usdz_size || '')}</a>` : '',
+    it.ar_qr ? `<details class="post-qr"><summary>QR code</summary><div class="post-qr-pop"><img src="${esc(it.ar_qr)}" alt="QR code that opens ${esc(it.title)} in AR on your phone" width="132" height="132" loading="lazy"><p>Scan with your phone to see it in your room. No app needed.</p></div></details>` : '',
+  ].filter(Boolean).join('');
   return `<article class="post" data-kind="${it.kind}" id="${id}" aria-labelledby="${id}-title">
   <div class="s4d s4d-post${still ? ' s4d-still' : ''}" data-splat4d data-menu data-wheel="modifier" data-scene="${esc(it.scene)}">
     <img class="s4d-poster" src="${esc(it.poster)}" alt="${esc(it.alt || it.title)}" width="1440" height="900" loading="${i < 1 ? 'eager' : 'lazy'}" decoding="async">
@@ -1612,14 +1611,8 @@ function postHTML(it, i) {
     </div>
   </div>
   <div class="post-cap">
-    <div class="post-head">
-      <div>
-        <p class="post-kind"><span class="post-badge">${kind}</span>${length ? `<span>${esc(length)}</span>` : ''}</p>
-        <h3 class="post-title" id="${id}-title">${esc(it.title)}</h3>
-      </div>
-      <div class="post-actions">${actions}</div>
-    </div>
-    <p class="post-about">${esc(about)}</p>
+    <h3 class="post-title" id="${id}-title">${esc(it.title)}</h3>
+    <div class="post-meta">${meta}</div>
     ${it.credit ? `<p class="post-credit">${it.credit}</p>` : ''}
   </div>
 </article>`;
@@ -1644,13 +1637,15 @@ async function initFeed(feed) {
   target?.scrollIntoView();
   if (navigator.connection?.saveData) return;       // asked to save data: each post waits for "View in 3D"
   // the post in view opens; the ones scrolled well away are let go (phones: Player.start keeps only one open)
-  const KEEP = SMALL ? 1 : 2;
-  let recent = [];
+  const KEEP = SMALL ? 1 : 3;           // two tiles side by side on a wide screen, plus the last one seen
+  let recent = [], queue = Promise.resolve();
+  // one at a time: two viewers starting together (two tiles side by side) left the second one blank
+  const open = (p) => { queue = queue.then(() => p.start()).catch(() => {}); };
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       const p = e.target.s4dPlayer;
       p.near = e.isIntersecting;
-      if (e.intersectionRatio >= 0.45) { recent = [p, ...recent.filter((x) => x !== p)]; p.start(); }
+      if (e.intersectionRatio >= 0.45) { recent = [p, ...recent.filter((x) => x !== p)]; if (!p.live) open(p); }
     }
     for (const p of recent.slice(KEEP)) if (!p.near && (p.live || p.root.classList.contains('is-loading'))) p.teardown();
   }, { threshold: [0, 0.45] });
