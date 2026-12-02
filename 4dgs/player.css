@@ -198,3 +198,11 @@ body.ar-page { margin: 0; background: #000; overscroll-behavior: none; }
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .s3d-get:hover { color: #fff; background: rgb(0 0 0 / .65); }
 .s3d-get.is-asked { background: var(--accent); color: var(--on-accent); }
+
+/* Home: the headshot in the hero (index.html), turning all the way round. Portrait, sized to the hero, never full
+   screen (data-nofull). Same tools and gestures as the other splats. */
+.s4d.s4d-headshot { aspect-ratio: 4 / 5; width: min(100%, 460px); margin-top: var(--space-7); border-radius: var(--r-xl); }
+.s4d-headshot .s4d-cover { background: none; align-content: end; padding-bottom: var(--space-6); }
+.s4d-headshot .s4d-controls { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 2 * var(--space-3)); }
+.s4d-headshot .s4d-hint { white-space: nowrap; }
+@media (max-width: 520px) { .s4d.s4d-headshot { margin-top: var(--space-6); } }

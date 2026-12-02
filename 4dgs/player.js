@@ -329,6 +329,11 @@ class Player {
     this.gen = 0; this.live = false; this.visible = true;
     root.s4dPlayer = this;                     // handy for testing from the console
     this.ar = 'ar' in root.dataset;             // full-screen AR page: live camera behind the clip
+    this.noFull = 'nofull' in root.dataset;      // data-nofull: this player never goes full screen (the Home headshot)
+    // data-spin="always": keep turning all the way round; it pauses while the visitor drags, zooms or picks a view,
+    // then picks up again. data-spin-speed: degrees a second (default 8).
+    this.spinAlways = root.dataset.spin === 'always';
+    this.spinSpeed = Number(root.dataset.spinSpeed) || 8;
     this.$('.s4d-start').addEventListener('click', () => this.start());
     // controls are wired once; they act only while a clip is live
     new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; }).observe(root);
@@ -338,7 +343,7 @@ class Player {
     this.speed = 1;
     this.initSpeedDial();
     // view buttons are rebuilt for each item (a clip may have more or fewer cameras), so listen on the player
-    root.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && this.live) this.goTo(b.dataset.view); });
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && this.live) { this.goTo(b.dataset.view); this.holdSpin(); } });
     Player.all.push(this);
     root.addEventListener('keydown', (e) => {
       if (!this.live || !e.target.classList.contains('s4d-canvas')) return;
@@ -440,11 +445,18 @@ class Player {
     const on = (sel, fn) => this.$(sel)?.addEventListener('click', fn);
     on('.s4d-reset', () => this.live && this.resetView());
     on('.s4d-limit', () => this.live && this.setLimit(!this.limitOn));
-    on('.s4d-spin', () => this.live && this.setSpin(!this.spinOn));
+    on('.s4d-spin', () => this.live && this.toggleSpin());
+    if (this.noFull) this.$('.s4d-full')?.remove();
     on('.s4d-full', () => this.toggleFull());
-    // grabbing the view stops the slow turn, as on the Review page
-    this.root.addEventListener('pointerdown', (e) => { if (this.spinOn && e.target.classList.contains('s4d-canvas')) this.setSpin(false); });
-    this.root.addEventListener('wheel', () => this.spinOn && this.setSpin(false), { passive: true });
+    // grabbing the view stops the slow turn, as on the Review page (data-spin="always": until the visitor lets go)
+    this.root.addEventListener('pointerdown', (e) => {
+      if (!e.target.classList.contains('s4d-canvas')) return;
+      this.dragging = true;
+      if (this.spinAlways) this.holdSpin(); else if (this.spinOn) this.setSpin(false);
+    });
+    const letGo = () => { if (this.dragging) { this.dragging = false; this.holdSpin(); } };
+    addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
+    this.root.addEventListener('wheel', () => { if (this.spinAlways) this.holdSpin(); else if (this.spinOn) this.setSpin(false); }, { passive: true });
     const sync = () => {
       const full = document.fullscreenElement === this.root || document.webkitFullscreenElement === this.root || this.root.classList.contains('is-full');
       this.$('.s4d-full')?.setAttribute('aria-pressed', String(full));
@@ -456,7 +468,7 @@ class Player {
       if (k === 'f') this.toggleFull();
       else if (k === 'r') this.resetView();
       else if (k === 'l') this.setLimit(!this.limitOn);
-      else if (k === 's') this.setSpin(!this.spinOn);
+      else if (k === 's') this.toggleSpin();
       else if (k === 'escape' && this.root.classList.contains('is-full')) this.toggleFull();
     });
   }
@@ -860,7 +872,24 @@ class Player {
     return head(name) - head(this.scene.ar?.view || 'cam1');
   }
 
-  resetView() { this.setSpin(false); if (this.lookMode) this.arRecenter(); this.goTo('cam1'); this.playing = !reduceMotion; this.seek(0); this.render(); }
+  resetView() { this.setSpin(false); if (this.lookMode) this.arRecenter(); this.goTo('cam1'); this.playing = !reduceMotion; this.seek(0); this.render(); this.holdSpin(); }
+
+  // the Turn button (and S): on a data-spin="always" player, turning it off keeps it off until it's turned on again
+  toggleSpin() {
+    const on = !this.spinOn;
+    this.spinUserOff = this.spinAlways && !on;
+    clearTimeout(this.spinTimer);
+    this.setSpin(on);
+  }
+
+  // data-spin="always": stop turning while the visitor is handling the view, start again a few seconds after
+  holdSpin() {
+    if (!this.spinAlways || this.ar) return;
+    this.setSpin(false);
+    clearTimeout(this.spinTimer);
+    if (this.spinUserOff) return;
+    this.spinTimer = setTimeout(() => { if (this.live && !this.dragging && !this.spinUserOff) this.setSpin(true); }, 3500);
+  }
 
   setLimit(on) {
     this.limitOn = on;
@@ -877,6 +906,7 @@ class Player {
   }
 
   toggleFull() {
+    if (this.noFull) return;
     const r = this.root, doc = document;
     const native = doc.fullscreenElement === r || doc.webkitFullscreenElement === r;
     if (native) { (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc); return; }
@@ -911,7 +941,7 @@ class Player {
     t.yaw += ((t.ty * goal) - t.yaw) * 0.15; t.pitch += ((t.tp * goal) - t.pitch) * 0.15;
     if (this.spinOn) {
       if (this.limitOn) { this.spinPhase += dt * 0.35; this.spinYaw = (this.attract ? Math.min(12, this.spinRange()) : this.spinRange()) * Math.sin(this.spinPhase); }
-      else this.spinYaw = (this.spinYaw + dt * 8) % 360;
+      else this.spinYaw = (this.spinYaw + dt * this.spinSpeed) % 360;
     } else if (this.limitOn) this.spinYaw *= 0.9;
     // the automatic sway also eases a little closer and back (scaled about the point the view looks at)
     const zGoal = this.attract ? 1 + 0.06 * Math.sin(this.spinPhase * 0.7) : 1;
@@ -1051,7 +1081,8 @@ class Player {
       this.root.classList.toggle('is-still', !!dec.still);
       this.playing = !reduceMotion && !dec.still;
       // show passers-by that it's 3D: sway side to side and ease in and out until someone touches it
-      if (!this.ar) { this.setSpin(true); this.attract = this.spinOn; }
+      if (this.spinAlways && !this.ar) { this.limitOn = false; this.spinYaw = 0; this.setSpin(!this.spinUserOff); }
+      else if (!this.ar) { this.setSpin(true); this.attract = this.spinOn; }
       this.render();
     } catch (e) {
       if (gen !== this.gen) return;
@@ -1123,6 +1154,7 @@ class Player {
     position.add(position.clone().sub(target).mulScalar(0.03));    // step back from blobs hugging the lens
     this.content.setLocalPosition(0, 0, 0);
     this.content.setLocalRotation(0, 0, 0, 1);
+    if (this.spinAlways) this.spinYaw = 0;          // the turn starts again from the view that was picked
     this.pivot = target.clone();
     if (this.tilt) this.tilt.base = null;
     const damping = this.controls.focusDamping;
