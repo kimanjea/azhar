@@ -3,25 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Apps and Projects · Azhar Amir Kimanje</title>
-<meta name="description" content="Seven shipped apps on the App Store, Mac App Store, Meta Quest Store and Microsoft Store, plus XR, AI and game projects by Azhar Amir Kimanje.">
+<title>Apps · Azhar Amir Kimanje</title>
+<meta name="description" content="Seven shipped apps on the App Store, Mac App Store, Meta Quest Store and Microsoft Store by Azhar Amir Kimanje: on-device AI, medical simulation, and 3D capture and AR.">
 <link rel="canonical" href="https://kimanjea.github.io/azhar/work.html">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Apps and Projects · Azhar Amir Kimanje">
-<meta property="og:description" content="Seven shipped apps on the App Store, Mac App Store, Meta Quest Store and Microsoft Store, plus XR, AI and game projects by Azhar Amir Kimanje.">
+<meta property="og:title" content="Apps · Azhar Amir Kimanje">
+<meta property="og:description" content="Seven shipped apps on the App Store, Mac App Store, Meta Quest Store and Microsoft Store by Azhar Amir Kimanje: on-device AI, medical simulation, and 3D capture and AR.">
 <meta property="og:url" content="https://kimanjea.github.io/azhar/work.html">
 <meta property="og:image" content="https://kimanjea.github.io/azhar/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.ico">
 <link rel="apple-touch-icon" href="img/logos/sablesync.png">
-<link rel="stylesheet" href="styles/site.css">
+<link rel="stylesheet" href="styles/site.css?v=20261203a">
 <script src="scripts/site.js" defer></script>
-<link rel="stylesheet" href="4dgs/player.css?v=20261202a">
-<script type="importmap">{ "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.1/build/playcanvas.min.mjs" } }</script>
-<script type="module" src="4dgs/player.js?v=20261202a"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -31,7 +28,8 @@
     <nav aria-label="Primary">
       <ul class="nav-links">
         <li><a href="research.html">Research</a></li>
-        <li><a href="work.html" aria-current="page">Apps &amp; Projects</a></li>
+        <li><a href="work.html" aria-current="page">Apps</a></li>
+        <li><a href="gallery.html">Project Gallery</a></li>
         <li><a href="past.html">Past Projects</a></li>
         <li><a href="experience.html">Experience</a></li>
         <li><a href="recognition.html">Recognition</a></li>
@@ -46,7 +44,8 @@
       <ul>
           <li><a href="index.html">Home</a></li>
           <li><a href="research.html">Research</a></li>
-          <li><a href="work.html" aria-current="page">Apps &amp; Projects</a></li>
+          <li><a href="work.html" aria-current="page">Apps</a></li>
+          <li><a href="gallery.html">Project Gallery</a></li>
           <li><a href="past.html">Past Projects</a></li>
           <li><a href="experience.html">Experience</a></li>
           <li><a href="recognition.html">Recognition</a></li>
@@ -59,13 +58,14 @@
 <main id="main">
 <section class="page-hero" aria-labelledby="page-title">
   <div class="wrap">
-    <p class="eyebrow">Apps &amp; Projects</p>
+    <p class="eyebrow">Apps</p>
     <h1 class="h1" id="page-title">Built backwards from the customer.</h1>
     <p class="lead">Seven apps in production, spanning industries such as trauma care, education and built environments.</p>
     <ul class="jump" aria-label="On this page">
-      <li><a href="#shipped">Shipped apps</a></li>
-      <li><a href="#featured">Featured builds</a></li>
-      <li><a href="past.html">Past projects</a></li>
+      <li><a href="#ai">On-device AI</a></li>
+      <li><a href="#medical">Medical simulation</a></li>
+      <li><a href="#capture">3D capture &amp; AR</a></li>
+      <li><a href="gallery.html">Project gallery</a></li>
     </ul>
   </div>
 </section>
@@ -79,6 +79,7 @@
       </div>
     </div>
 
+    <h3 class="cat-head" id="ai">On-device AI</h3>
     <article class="feature reveal" id="courseslm" aria-labelledby="courseslm-title">
       <div class="shot panel" aria-hidden="true">
         <div class="panel-inner"><div class="app-icon"><img src="img/logos/avela.png" alt="" width="240" height="240"></div><b>CourseSLM</b><span>Apple App Store</span></div>
@@ -93,6 +94,7 @@
       </div>
     </article>
 
+    <h3 class="cat-head" id="medical">Medical simulation</h3>
     <article class="feature reveal" id="milexts" aria-labelledby="milexts-title">
       <div class="shot panel" aria-hidden="true">
         <div class="panel-inner"><div class="app-icon"><img src="img/logos/exonicus.png" alt="" width="240" height="240"></div><b>MilExTS</b><span>Meta Quest Store</span></div>
@@ -126,6 +128,7 @@
       </div>
     </article>
 
+    <h3 class="cat-head" id="capture">3D capture &amp; AR</h3>
     <div class="suite-head reveal">
       <div class="app-icon"><img src="img/logos/sablesync.png" alt="" width="240" height="240"></div>
       <div>
@@ -181,21 +184,6 @@
   </div>
 </section>
 
-<section class="section" id="featured" aria-labelledby="featured-title">
-  <div class="wrap">
-    <div class="section-head">
-      <div>
-        <p class="eyebrow">Featured builds</p>
-        <h2 class="h2" id="featured-title">Simulations, digital twins and prototypes.</h2>
-        <p class="lead">Real moments and places, captured as 4D and 3D Gaussian splats with SplatPipe, my own pipeline. Drag any of them to look around. On your phone, try Passthrough, Hand tracking and Instructor mode from the controls.</p>
-      </div>
-    </div>
-
-    <div class="feed" id="4dgs" data-feed="4dgs/index.json 3dgs/index.json" aria-label="Gallery: 4D and 3D Gaussian splats">
-      <noscript><p class="lead">The gallery of 4D and 3D splats needs JavaScript.</p></noscript>
-    </div>
-  </div>
-</section>
 </main>
 
 <section class="contact" id="contact" aria-labelledby="contact-title">
@@ -222,7 +210,8 @@
     <nav aria-label="Footer">
       <ul>
         <li><a href="research.html">Research</a></li>
-        <li><a href="work.html">Apps &amp; Projects</a></li>
+        <li><a href="work.html">Apps</a></li>
+        <li><a href="gallery.html">Project Gallery</a></li>
         <li><a href="past.html">Past Projects</a></li>
         <li><a href="experience.html">Experience</a></li>
         <li><a href="recognition.html">Recognition</a></li>

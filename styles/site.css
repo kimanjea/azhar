@@ -478,6 +478,9 @@ strong { font-weight: 600; }
 .apps.two .app ul.points li::marker { color: var(--fg-3); }
 .suite-head { margin-top: var(--space-9); margin-bottom: var(--space-6); display: flex; align-items: center; gap: var(--space-4); }
 .suite-head .app-icon { width: 56px; height: 56px; border-radius: 13px; flex: none; }
+.cat-head { font-size: var(--t-cap); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-2); margin-top: var(--space-9); }
+.section-head + .cat-head { margin-top: 0; }
+.cat-head + .suite-head { margin-top: var(--space-5); }
 @media (max-width: 900px) { .apps.two { grid-template-columns: 1fr; } }
 
 /* ---------- Media coverage ---------- */
