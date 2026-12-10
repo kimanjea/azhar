@@ -1,6 +1,15 @@
 {
  "items": [
   {
+   "name": "dolly",
+   "title": "Dolly",
+   "scene": "3dgs/dolly/scene.json",
+   "poster": "3dgs/dolly/poster.jpg",
+   "alt": "Dolly, a plush donkey on a green stool, captured as a Gaussian splat",
+   "status": "0.4 MB download",
+   "credit": "Trained by me into a 3D Gaussian splat with SplatPipe."
+  },
+  {
    "name": "truck",
    "title": "Truck",
    "scene": "3dgs/truck/scene.json",

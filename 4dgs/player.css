@@ -3,6 +3,9 @@
   --s4d-bg: #0b0b0c; box-shadow: 0 0 0 1px var(--sep) inset; }
 .s4d-poster, .s4d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .s4d-poster { object-fit: cover; filter: var(--img-filter); transition: opacity var(--dur-base) var(--ease-out); }
+/* the canvas turns black while a clip downloads, so the loop sits above it, under the button and progress bar */
+.s4d-loop { z-index: 1; pointer-events: none; }
+.s4d-loop ~ .s4d-cover { z-index: 2; }
 .s4d-canvas { touch-action: none; outline: none; cursor: grab; }
 .s4d-canvas:active { cursor: grabbing; }
 .s4d.is-live .s4d-poster { opacity: 0; pointer-events: none; }

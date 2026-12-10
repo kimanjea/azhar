@@ -1,0 +1,97 @@
+{
+ "title": "Dolly, a plush donkey on a green stool, captured as a Gaussian splat",
+ "format": "sog",
+ "file": "dolly.sog",
+ "bytes": 424972,
+ "download_bytes": 424972,
+ "frames": 1,
+ "fps": 1,
+ "rotation": [
+  0,
+  0,
+  0,
+  1
+ ],
+ "fov": 40,
+ "views": {
+  "cam1": {
+   "position": [
+    1.2488,
+    0.388,
+    0.5823
+   ],
+   "target": [
+    0,
+    0.14,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  "cam2": {
+   "position": [
+    0.2393,
+    0.388,
+    1.3569
+   ],
+   "target": [
+    0,
+    0.14,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  "cam3": {
+   "position": [
+    0.9604,
+    0.4795,
+    -0.9604
+   ],
+   "target": [
+    0,
+    0.14,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  "cam4": {
+   "position": [
+    -1.2601,
+    0.5423,
+    -0.4586
+   ],
+   "target": [
+    0,
+    0.14,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  }
+ },
+ "orbit": {
+  "mode": "free"
+ },
+ "ar": {
+  "view": "cam1",
+  "center": [
+   0,
+   0.14,
+   0
+  ]
+ }
+}

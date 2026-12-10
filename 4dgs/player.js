@@ -1170,7 +1170,7 @@ class Player {
       this.playing = !reduceMotion && !dec.still;
       // show passers-by that it's 3D: sway side to side and ease in and out until someone touches it
       if (this.spinAlways && !this.ar) { this.limitOn = false; this.spinYaw = 0; this.setSpin(!this.spinUserOff); }
-      else if (!this.ar) { this.setSpin(true); this.attract = this.spinOn; }
+      else if (!this.ar && this.root.dataset.spin !== 'off') { this.setSpin(true); this.attract = this.spinOn; }
       this.render();
     } catch (e) {
       if (gen !== this.gen) return;
@@ -1593,8 +1593,9 @@ function postHTML(it, i) {
     it.ar_qr ? `<details class="post-qr"><summary>QR code</summary><div class="post-qr-pop"><img src="${esc(it.ar_qr)}" alt="QR code that opens ${esc(it.title)} in AR on your phone" width="132" height="132" loading="lazy"><p>Scan with your phone to see it in your room. No app needed.</p></div></details>` : '',
   ].filter(Boolean).join('');
   return `<article class="post" data-kind="${it.kind}" id="${id}" aria-labelledby="${id}-title">
-  <div class="s4d s4d-post${still ? ' s4d-still' : ''}" data-splat4d data-menu data-wheel="modifier" data-scene="${esc(it.scene)}">
+  <div class="s4d s4d-post${still ? ' s4d-still' : ''}" data-splat4d data-menu data-wheel="modifier" data-spin="${still ? 'always' : 'off'}" data-spin-speed="15" data-scene="${esc(it.scene)}">
     <img class="s4d-poster" src="${esc(it.poster)}" alt="${esc(it.alt || it.title)}" width="1440" height="900" loading="${i < 1 ? 'eager' : 'lazy'}" decoding="async">
+    ${still ? '' : `<video class="s4d-poster s4d-loop" src="${esc(it.scene.replace('scene.json', 'loop.mp4'))}" muted loop playsinline preload="none" aria-hidden="true"></video>`}
     <canvas class="s4d-canvas" tabindex="0" aria-label="${esc(it.title)}: interactive 3D view. Drag to look around; pinch, or hold Ctrl and scroll, to zoom.${still ? '' : ' Space plays or pauses.'}"></canvas>
     <div class="s4d-cover">
       <button class="btn btn-primary s4d-start" type="button">View in 3D</button>
@@ -1652,5 +1653,14 @@ async function initFeed(feed) {
     for (const p of recent.slice(KEEP)) if (!p.near && (p.live || p.root.classList.contains('is-loading'))) p.teardown();
   }, { threshold: [0, 0.45] });
   players.forEach((p) => io.observe(p.root));
+  // 4D posts loop a short recording of the clip while the full one (tens of MB) is still on its way
+  if (reduceMotion) return;
+  const loops = new IntersectionObserver((entries) => {
+    for (const e of entries) { if (e.isIntersecting) e.target.play().catch(() => {}); else e.target.pause(); }
+  });
+  feed.querySelectorAll('.s4d-loop').forEach((v) => {
+    v.addEventListener('error', () => v.remove());              // no recording: the poster stays
+    loops.observe(v);
+  });
 }
 for (const feed of document.querySelectorAll('[data-feed]')) initFeed(feed);
