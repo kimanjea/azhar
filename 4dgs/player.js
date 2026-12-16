@@ -343,7 +343,7 @@ class Player {
     this.speed = 1;
     this.initSpeedDial();
     // view buttons are rebuilt for each item (a clip may have more or fewer cameras), so listen on the player
-    root.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && this.live) { this.goTo(b.dataset.view); this.holdSpin(); } });
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && this.live) { this.pickView(b.dataset.view); this.holdSpin(); } });
     Player.all.push(this);
     root.addEventListener('keydown', (e) => {
       if (!this.live || !e.target.classList.contains('s4d-canvas')) return;
@@ -370,12 +370,13 @@ class Player {
     if (this.ar || root.querySelector('.s4d-pass, .s4d-hands, .s4d-teach')) this.initAR();
     // data-autoload: start loading as soon as the page has loaded (skipped when the visitor asked to save data)
     if ('autoload' in root.dataset && !navigator.connection?.saveData) {
+      const start = () => Promise.resolve(window.splatDone).then(() => this.start());   // after the page-open effect
       if (root.dataset.autoload === 'visible') {
         // start when the player is on screen; every item swiped to afterwards loads by itself too
-        const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); this.start(); } }, { threshold: 0.3 });
+        const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); start(); } }, { threshold: 0.3 });
         io.observe(root);
       } else {
-        const go = () => setTimeout(() => this.start(), 300);
+        const go = () => setTimeout(start, 300);
         document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true });
       }
     }
@@ -1241,6 +1242,25 @@ class Player {
     this.i = 0; this.j = 0; this.cur = 0; this.sub = 1; this.acc = 0; this.dtAvg = 0;
     app.on('update', (dt) => { if (this.lookMode) this.arUpdate(); else this.applyTilt(dt); this.tick(dt); });
     app.start();
+  }
+
+  // a picked view jumps there and "trains" into focus (scripts/splat-in.js, when the page has it)
+  pickView(name) {
+    if (!window.splatReveal || this.lookMode || !this.app || !this.scene.views[name]) return this.goTo(name);
+    const app = this.app, canvas = this.$('.s4d-canvas');
+    this.goTo(name, true);
+    window.splatReveal(this.root, new Promise((resolve) => {
+      let frames = 0;
+      const give = (copy) => { app.off('frameend', grab); resolve(copy); };
+      const grab = () => {                       // the second frame is drawn from the new view
+        if (++frames < 2) return;
+        const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+        copy.getContext('2d').drawImage(canvas, 0, 0);
+        give(copy);
+      };
+      app.on('frameend', grab);
+      setTimeout(() => give(null), 500);
+    }));
   }
 
   goTo(name, instant = false) {
